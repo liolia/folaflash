@@ -1,5 +1,7 @@
 # Между делом
 
+folaflash — Create your own library of flashcards and learn words in your spare moments.
+
 Приложение для macOS: короткая практика иностранных слов в своём ритме. Tauri 2, React, TypeScript и локальная SQLite.
 
 **Готов этап 6 — библиотека карточек и ручные письменные занятия в отдельном компактном окне.**
