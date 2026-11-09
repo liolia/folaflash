@@ -4,6 +4,7 @@ import { cardToDraft, emptyDraft } from '../domain/card-draft';
 import { searchKey } from '../domain/search';
 import { sortLibraryCards } from '../domain/library-sort';
 import type { LibrarySort } from '../domain/library-sort';
+import { isRecentlyAdded, RECENT_CARD_WINDOW_MS } from '../domain/card-recency';
 import { FEATURES } from '../features';
 import { repository } from '../data/repository';
 import { libraryText as l } from '../i18n/library';
@@ -16,6 +17,7 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | CardStatus>('all');
   const [sort, setSort] = useState<LibrarySort>('newest');
+  const [now, setNow] = useState(Date.now);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,6 +41,32 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
     }).catch(() => { if (!cancelled) { setError(l.loadError); setLoading(false); } });
     return () => { cancelled = true; };
   }, [language.code]);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    function updateClock() {
+      if (timer !== undefined) window.clearTimeout(timer);
+      const current = Date.now();
+      setNow(current);
+      // Refresh when the next card enters/leaves the window, not on every render.
+      let nextChange = Infinity;
+      for (const card of cards) {
+        const created = Date.parse(card.createdAt);
+        const change = created > current ? created : created + RECENT_CARD_WINDOW_MS;
+        if (change > current) nextChange = Math.min(nextChange, change);
+      }
+      if (Number.isFinite(nextChange)) timer = window.setTimeout(updateClock, Math.min(nextChange - current, 2_147_483_647));
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') updateClock(); };
+    updateClock();
+    window.addEventListener('focus', updateClock);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener('focus', updateClock);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [cards]);
 
   async function changed() {
     try { await Promise.all([load(), onChanged()]); }
@@ -78,15 +106,18 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
     <div className="library-toolbar"><label className="search-field"><span className="visually-hidden">{l.search}</span><input type="search" placeholder={l.search} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <label className="library-sort">{l.sort}<select value={sort} onChange={(event) => setSort(event.target.value as LibrarySort)}><option value="newest">{l.sortNewest}</option><option value="source">{language.code === 'zh' ? l.sortPinyin : l.sortSource}</option><option value="translation">{l.sortTranslation}</option></select></label>
       <div className="library-filters" role="group" aria-label={l.status}>{(['all', 'learning', 'known'] as const).map((value) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{l[value]} <span>{counts[value]}</span></button>)}</div></div>
-    {loading ? <p role="status">{l.loading}</p> : !cards.length ? <section className="empty-library"><WordMark language={language} /><h2>{l.emptyTitle}</h2><p>{l.emptyHelp}</p></section> : !visible.length ? <section className="empty-library"><h2>{l.noMatches}</h2><p>{l.noMatchesHelp}</p></section> : <ul className="word-list">{visible.map((card) => <li className="word-row" key={card.id}>
-      <button type="button" className="card-main" onClick={() => { void edit(card); }} disabled={busy || !online} aria-label={`${l.editCard}: ${card.sourceText}`}>
+    {loading ? <p role="status">{l.loading}</p> : !cards.length ? <section className="empty-library"><WordMark language={language} /><h2>{l.emptyTitle}</h2><p>{l.emptyHelp}</p></section> : !visible.length ? <section className="empty-library"><h2>{l.noMatches}</h2><p>{l.noMatchesHelp}</p></section> : <ul className="word-list">{visible.map((card) => {
+      const recent = sort === 'newest' && isRecentlyAdded(card.createdAt, now);
+      return <li className={`word-row${recent ? ' recently-added' : ''}`} key={card.id}>
+      <button type="button" className="card-main" onClick={() => { void edit(card); }} disabled={busy || !online} aria-label={`${l.editCard}: ${card.sourceText}${recent ? `. ${l.recent}` : ''}`}>
+        {recent && <span className="recent-label">{l.recent}</span>}
         <strong dir={language.direction}>{card.sourceText}</strong>
         {card.forms.some((form) => form.role === 'reading') && <span className="reading" dir="auto">{card.forms.find((form) => form.role === 'reading')?.text}</span>}
         <span className="translation">{card.translations.join(' / ')}</span>
         {FEATURES.cardImages && card.assets.some((asset) => asset.kind === 'image') && <small className="image-label">{l.hasImage}</small>}
       </button>
       <div className="card-actions"><span className={`status-pill ${card.status}`}>{l[card.status]}</span><button className="text-button" onClick={() => { void toggleStatus(card); }} disabled={!online || busy}>{card.status === 'known' ? l.markLearning : l.markKnown}</button><button className="delete-button" onClick={() => { setError(''); setDeleting(card); }} disabled={!online || busy} aria-label={`${l.delete}: ${card.sourceText}`}>{l.delete}</button></div>
-    </li>)}</ul>}
+    </li>; })}</ul>}
     {editor && <CardEditor initial={editor} language={language} online={online} onClose={() => setEditor(null)} onSaved={(keepOpen) => { if (!keepOpen) { setEditor(null); setNotice(l.saved); } void changed(); }} />}
     {bulk && <BulkImport language={language} languages={languages} cards={cards} online={online} onClose={() => setBulk(false)} onSaved={(count) => { setBulk(false); setNotice(l.addedCount.replace('{count}', String(count))); void changed(); }} />}
     {deleting && <ConfirmDialog title={l.deleteTitle} confirm={l.delete} onConfirm={() => { void remove(); }} onCancel={() => { setDeleting(null); setError(''); }} busy={busy} error={error}><p><bdi>{deleting.sourceText}</bdi></p><p>{l.deleteHelp}</p></ConfirmDialog>}

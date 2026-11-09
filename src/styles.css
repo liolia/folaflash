@@ -882,6 +882,8 @@ nav {
 .library-filters span { font-size: 10px; }
 .word-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .word-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px; border: 1px solid #e0e6d9; border-radius: 13px; background: #fcfdf9; }
+.word-row.recently-added { background: #e6f1dc; border-color: #b5cf9c; }
+.recent-label { display: block; color: #46673a; font-size: 10px; font-weight: 550; margin-bottom: 7px; }
 .card-main { display: block; text-align: left; background: transparent; padding: 0; color: #283d35; min-width: 0; flex: 1; border-radius: 4px; }
 .card-main:hover strong { color: #4b7257; }
 .card-main:disabled { cursor: default; opacity: 1; }

@@ -6,6 +6,7 @@ import { practiceText as p } from '../../src/i18n/practice';
 import { ru as t } from '../../src/i18n/ru';
 import { emptyDraft } from '../../src/domain/card-draft';
 import type { Card } from '../../src/domain/models';
+import { RECENT_CARD_WINDOW_MS } from '../../src/domain/card-recency';
 
 const api = vi.hoisted(() => ({ getLanguages: vi.fn(), getPreferences: vi.fn(), getSummary: vi.fn(), getCards: vi.fn(),
   deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn() }));
@@ -33,7 +34,32 @@ beforeEach(() => {
   api.latest.mockResolvedValue(null); api.deleteLanguage.mockResolvedValue(undefined);
   api.getCards.mockResolvedValue([]); api.saveCards.mockResolvedValue(undefined);
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+test('recent highlighting respects sort, creation time and expiration while the library stays open', async () => {
+  vi.useFakeTimers();
+  const now = Date.parse('2026-11-07T12:00:00Z');
+  vi.setSystemTime(now);
+  const card = (id: string, created: number): Card => ({
+    id, sourceLanguage: 'en', targetLanguage: 'ru', sourceText: id, translations: ['перевод'], transcription: null, note: null, example: null,
+    status: 'learning', partsOfSpeech: [], forms: [], assets: [], createdAt: new Date(created).toISOString(), updatedAt: new Date(now).toISOString(), deletedAt: null, revision: 1,
+  });
+  api.getCards.mockResolvedValue([card('new', now), card('expiring', now - RECENT_CARD_WINDOW_MS + 1000), card('old-but-edited', now - RECENT_CARD_WINDOW_MS - 1000)]);
+  await act(async () => { render(<Library language={languages[0]} languages={languages} online onChanged={vi.fn()} />); });
+  const highlighted = () => screen.getAllByRole('listitem').filter((row) => row.classList.contains('recently-added'));
+  expect(highlighted()).toHaveLength(2);
+  expect(screen.getAllByText(l.recent)).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Изменить карточку: old-but-edited' })).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox', { name: l.sort }), { target: { value: 'source' } });
+  expect(highlighted()).toHaveLength(0); expect(screen.queryByText(l.recent)).toBeNull();
+  fireEvent.change(screen.getByRole('combobox', { name: l.sort }), { target: { value: 'newest' } });
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(highlighted()).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Изменить карточку: expiring' })).toBeTruthy();
+  vi.setSystemTime(now + RECENT_CARD_WINDOW_MS);
+  fireEvent.focus(window);
+  expect(highlighted()).toHaveLength(0);
+});
 
 test('empty practice opens the card editor directly, and cancelling does not reopen it', async () => {
   render(<App />);

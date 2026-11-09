@@ -61,6 +61,7 @@ export const libraryText = {
   search: 'Поиск по словам, переводу и чтению',
   sort: 'Порядок карточек',
   sortNewest: 'Сначала новые',
+  recent: 'Добавлено за последние 7 дней',
   sortSource: 'По иностранному слову',
   sortPinyin: 'По пиньиню A–Z',
   sortTranslation: 'По переводу А–Я',
