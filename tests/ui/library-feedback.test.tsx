@@ -9,11 +9,12 @@ import type { Card } from '../../src/domain/models';
 import { RECENT_CARD_WINDOW_MS } from '../../src/domain/card-recency';
 
 const api = vi.hoisted(() => ({ getLanguages: vi.fn(), getPreferences: vi.fn(), getSummary: vi.fn(), getCards: vi.fn(),
-  deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn() }));
+  deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn(), latestDrill: vi.fn() }));
 vi.mock('../../src/data/repository', () => ({ repository: api, ConflictError: class extends Error {}, DuplicateLanguageError: class extends Error {} }));
 vi.mock('../../src/data/practice-repository', () => ({ practiceRepository: { latest: api.latest } }));
+vi.mock('../../src/features/drilling/repository', () => ({ drillRepository: { latest: api.latestDrill }, phraseRepository: { list: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../../src/platform/network', () => ({ requireConnection: vi.fn().mockResolvedValue(undefined), OfflineError: class extends Error {} }));
-vi.mock('../../src/platform/desktop', () => ({ isDesktop: true, isPracticeWindow: false, getStorageDirectory: vi.fn().mockResolvedValue('/test'), openPracticeWindow: vi.fn(), closePracticeWindow: vi.fn() }));
+vi.mock('../../src/platform/desktop', () => ({ isDesktop: true, isPracticeWindow: false, isDrillingWindow: false, getStorageDirectory: vi.fn().mockResolvedValue('/test'), openPracticeWindow: vi.fn(), closePracticeWindow: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock('../../src/components/connection', () => ({ ConnectionBanner: () => null, useConnection: () => ({ status: 'online', refresh: vi.fn() }) }));
 
@@ -32,6 +33,7 @@ beforeEach(() => {
   api.getPreferences.mockResolvedValue(DEFAULT_PREFERENCES);
   api.getSummary.mockResolvedValue({ total: 4, learning: 4, known: 0 });
   api.latest.mockResolvedValue(null); api.deleteLanguage.mockResolvedValue(undefined);
+  api.latestDrill.mockResolvedValue(null);
   api.getCards.mockResolvedValue([]); api.saveCards.mockResolvedValue(undefined);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });

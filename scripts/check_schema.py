@@ -19,6 +19,7 @@ class StorageChecks(unittest.TestCase):
         self.db.executescript(SCHEMA.with_name("002_library.sql").read_text())
         self.db.executescript(SCHEMA.with_name("003_parts_of_speech.sql").read_text())
         self.db.executescript(SCHEMA.with_name("004_practice.sql").read_text())
+        self.db.executescript(SCHEMA.with_name("005_drilling.sql").read_text())
 
     def tearDown(self):
         self.db.close()
@@ -142,6 +143,35 @@ class StorageChecks(unittest.TestCase):
             self.assertEqual(legacy.execute("SELECT COUNT(*) FROM card_parts_of_speech").fetchone()[0], 0)
         finally:
             legacy.close()
+
+    def test_drilling_upgrade_preserves_words_and_preferences(self):
+        legacy = sqlite3.connect(':memory:')
+        try:
+            for name in ['001_initial.sql', '002_library.sql', '003_parts_of_speech.sql', '004_practice.sql']:
+                legacy.executescript(SCHEMA.with_name(name).read_text())
+            legacy.execute("INSERT INTO cards (id, source_language, target_language, source_text, created_at, updated_at) VALUES ('old','en','ru','hello',?,?)", (STAMP, STAMP))
+            legacy.execute("UPDATE settings SET value = 'characters' WHERE key = 'chinesePrompt'")
+            legacy.executescript(SCHEMA.with_name('005_drilling.sql').read_text())
+            self.assertEqual(legacy.execute("SELECT source_text FROM cards WHERE id = 'old'").fetchone()[0], 'hello')
+            self.assertEqual(legacy.execute("SELECT value FROM settings WHERE key = 'chinesePrompt'").fetchone()[0], 'characters')
+            self.assertEqual(legacy.execute("SELECT COUNT(*) FROM drill_phrases").fetchone()[0], 0)
+        finally:
+            legacy.close()
+
+    def test_phrases_are_durable_and_separate_from_cards_and_answers(self):
+        self.add_card('word', 'en', 'work')
+        insert = "INSERT INTO drill_phrases (id, source_language, text, topic, grammar_section, created_at, updated_at) VALUES (?,?,?,?,?,?,?)"
+        self.db.execute(insert, ('phrase', 'en', 'She works here.', 'Work', 'Present Simple', STAMP, STAMP))
+        self.db.commit()
+        with sqlite3.connect(self.path) as reopened:
+            self.assertEqual(reopened.execute("SELECT text, topic, grammar_section FROM drill_phrases WHERE source_language = 'en'").fetchone(), ('She works here.', 'Work', 'Present Simple'))
+            self.assertEqual(reopened.execute("SELECT COUNT(*) FROM cards").fetchone()[0], 1)
+            self.assertEqual(reopened.execute("SELECT COUNT(*) FROM answers").fetchone()[0], 0)
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db:
+                self.db.execute(insert, ('batch-valid', 'en', 'First.', '', '', STAMP, STAMP))
+                self.db.execute(insert, ('batch-invalid', 'missing-language', 'Second.', '', '', STAMP, STAMP))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM drill_phrases WHERE id = 'batch-valid'").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

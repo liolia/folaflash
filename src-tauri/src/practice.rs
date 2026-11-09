@@ -147,6 +147,17 @@ pub async fn interrupt_pool(pool: &SqlitePool) -> Result<()> {
 pub async fn interrupt_all(app: &tauri::AppHandle) -> Result<()> {
     let coordinator = app.state::<Coordinator>();
     let _guard = coordinator.lock.lock().await;
+    let pool = super::storage::database(app).await?;
+    interrupt_pool(&pool).await?;
+    super::drilling::end_pool(&pool, false, None).await?;
+    let _ = app.emit("drilling-updated", ());
+    let _ = app.emit("practice-updated", ());
+    Ok(())
+}
+
+pub async fn interrupt_words(app: &tauri::AppHandle) -> Result<()> {
+    let coordinator = app.state::<Coordinator>();
+    let _guard = coordinator.lock.lock().await;
     interrupt_pool(&super::storage::database(app).await?).await?;
     let _ = app.emit("practice-updated", ());
     Ok(())
@@ -162,6 +173,9 @@ pub async fn start_practice(app: tauri::AppHandle, id: String, options: Options,
     let coordinator = app.state::<Coordinator>();
     let _guard = coordinator.lock.lock().await;
     if coordinator.exit_requested.load(std::sync::atomic::Ordering::Acquire) { return Err("App is closing".into()); }
+    let pool = super::storage::database(&app).await?;
+    if sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM drill_sessions WHERE state = 'active' AND deleted_at IS NULL")
+        .fetch_one(&pool).await.map_err(error)? > 0 { return Err("Finish the drilling session first".into()); }
     let result = start(&super::storage::database(&app).await?, &id, options, items).await?;
     let _ = app.emit("practice-updated", ());
     Ok(result)

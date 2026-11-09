@@ -5,6 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export const isDesktop = isTauri();
 export const isPracticeWindow = isDesktop && getCurrentWindow().label === 'practice';
+export const isDrillingWindow = isDesktop && getCurrentWindow().label === 'drilling';
 
 export async function openPracticeWindow(): Promise<void> {
   // The compact window already exists, so reload its language before showing it.

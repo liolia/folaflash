@@ -4,6 +4,7 @@ use tauri_plugin_sql::{Migration, MigrationKind};
 mod storage;
 mod practice;
 mod languages;
+mod drilling;
 
 #[tauri::command]
 fn open_practice(app: tauri::AppHandle) -> Result<(), String> {
@@ -17,7 +18,7 @@ fn open_practice(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn close_practice(app: tauri::AppHandle) -> Result<(), String> {
-    practice::interrupt_all(&app).await?;
+    practice::interrupt_words(&app).await?;
     app.get_webview_window("practice")
         .ok_or("Practice window is unavailable")?
         .hide()
@@ -46,6 +47,11 @@ pub fn run() {
         description: "durable_written_practice",
         sql: include_str!("../migrations/004_practice.sql"),
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 5,
+        description: "separate_drilling_phrases_and_sessions",
+        sql: include_str!("../migrations/005_drilling.sql"),
+        kind: MigrationKind::Up,
     }];
 
     tauri::Builder::default()
@@ -62,7 +68,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![open_practice, close_practice, storage::execute_transaction, storage::check_connection,
-            practice::latest_practice, practice::start_practice, practice::record_practice_answer, languages::delete_language])
+            practice::latest_practice, practice::start_practice, practice::record_practice_answer, languages::delete_language,
+            drilling::latest_drill, drilling::start_drill, drilling::open_drill, drilling::close_drill])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "practice" {
@@ -70,6 +77,12 @@ pub fn run() {
                     let app = window.app_handle().clone();
                     tauri::async_runtime::spawn(async move {
                         if close_practice(app.clone()).await.is_err() { let _ = app.emit("practice-error", ()); }
+                    });
+                } else if window.label() == "drilling" {
+                    api.prevent_close();
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        if drilling::close_drill(app.clone(), false, None).await.is_err() { let _ = app.emit("drilling-error", ()); }
                     });
                 } else if window.label() == "main" {
                     api.prevent_close();

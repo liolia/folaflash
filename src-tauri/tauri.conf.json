@@ -29,6 +29,10 @@
         "minHeight": 540,
         "visible": false,
         "center": true
+      },
+      {
+        "label": "drilling", "title": "Между делом — Говорение", "width": 480, "height": 680,
+        "minWidth": 360, "minHeight": 540, "visible": false, "center": true
       }
     ],
     "security": {
