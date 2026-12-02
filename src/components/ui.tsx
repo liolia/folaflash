@@ -62,12 +62,12 @@ export function Modal({ title, children, onClose, wide = false, busy = false, cl
   </dialog>;
 }
 
-export function ConfirmDialog({ title, children, confirm, cancel = l.cancel, onConfirm, onCancel, busy = false, error = '' }: {
+export function ConfirmDialog({ title, children, confirm, cancel = l.cancel, onConfirm, onCancel, busy = false, error = '', confirmDisabled = false }: {
   title: string; children: ReactNode; confirm: string; cancel?: string; onConfirm: () => void;
-  onCancel: () => void; busy?: boolean; error?: string;
+  onCancel: () => void; busy?: boolean; error?: string; confirmDisabled?: boolean;
 }) {
   return <Modal title={title} onClose={onCancel} busy={busy}>
     <div className="modal-body">{children}{error && <Notice>{error}</Notice>}</div>
-    <footer className="modal-actions"><button type="button" className="secondary" onClick={onCancel} disabled={busy} autoFocus>{cancel}</button><button type="button" className="danger" onClick={onConfirm} disabled={busy}>{confirm}</button></footer>
+    <footer className="modal-actions"><button type="button" className="secondary" onClick={onCancel} disabled={busy} autoFocus>{cancel}</button><button type="button" className="danger" onClick={onConfirm} disabled={busy || confirmDisabled}>{confirm}</button></footer>
   </Modal>;
 }

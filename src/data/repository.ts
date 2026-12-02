@@ -17,6 +17,7 @@ export interface LocalRepository {
   saveCards(drafts: CardDraft[], activateLanguage?: boolean): Promise<void>;
   setCardStatus(card: Card, status: CardStatus): Promise<void>;
   deleteCard(card: Card): Promise<void>;
+  deleteCards(cards: Card[]): Promise<void>;
   getPreferences(): Promise<Preferences>;
   setPreference<K extends keyof Preferences>(key: K, value: Preferences[K]): Promise<void>;
 }
@@ -154,11 +155,25 @@ export const repository: LocalRepository = {
   },
 
   async deleteCard(card) {
+    await repository.deleteCards([card]);
+  },
+
+  async deleteCards(cards) {
     await requireConnection();
+    const unique = [...new Map(cards.map((card) => [card.id, card])).values()];
+    if (!unique.length || unique.some((card) => !card.id || !Number.isInteger(card.revision) || card.revision < 1
+      || card.sourceLanguage !== unique[0].sourceLanguage || card.targetLanguage !== unique[0].targetLanguage)) throw new Error('Invalid card selection');
     const stamp = new Date().toISOString();
+    const selection = JSON.stringify(unique.map(({ id, revision, sourceLanguage, targetLanguage }) => ({ id, revision, sourceLanguage, targetLanguage })));
+    // One guarded transaction: a changed/deleted card rolls back the entire selection.
+    // JSON keeps both parameter count and statement count independent of library size.
     await transaction([
-      statement('UPDATE cards SET deleted_at = $1, updated_at = $1, revision = revision + 1 WHERE id = $2 AND revision = $3 AND deleted_at IS NULL', [stamp, card.id, card.revision], 1),
-      ...['translations', 'word_forms', 'card_assets', 'card_parts_of_speech'].map((table) => statement(`UPDATE ${table} SET deleted_at = $1, updated_at = $1, revision = revision + 1${table === 'card_assets' ? ', image_data = NULL' : ''} WHERE card_id = $2 AND deleted_at IS NULL`, [stamp, card.id])),
+      statement(`UPDATE cards SET deleted_at = $1, updated_at = $1, revision = revision + 1
+        WHERE deleted_at IS NULL AND (id, revision, source_language, target_language) IN (
+          SELECT json_extract(value, '$.id'), json_extract(value, '$.revision'), json_extract(value, '$.sourceLanguage'), json_extract(value, '$.targetLanguage')
+          FROM json_each($2))`, [stamp, selection], unique.length),
+      ...['translations', 'word_forms', 'card_assets', 'card_parts_of_speech'].map((table) => statement(`UPDATE ${table} SET deleted_at = $1, updated_at = $1, revision = revision + 1${table === 'card_assets' ? ', image_data = NULL' : ''}
+        WHERE card_id IN (SELECT json_extract(value, '$.id') FROM json_each($2)) AND deleted_at IS NULL`, [stamp, selection])),
     ]);
   },
 

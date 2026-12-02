@@ -7,9 +7,10 @@ import { ru as t } from '../../src/i18n/ru';
 import { emptyDraft } from '../../src/domain/card-draft';
 import type { Card } from '../../src/domain/models';
 import { RECENT_CARD_WINDOW_MS } from '../../src/domain/card-recency';
+import { ConflictError } from '../../src/data/repository';
 
 const api = vi.hoisted(() => ({ getLanguages: vi.fn(), getPreferences: vi.fn(), getSummary: vi.fn(), getCards: vi.fn(),
-  deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn(), latestDrill: vi.fn(), getImageData: vi.fn() }));
+  deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn(), latestDrill: vi.fn(), getImageData: vi.fn(), deleteCards: vi.fn() }));
 vi.mock('../../src/data/repository', () => ({ repository: api, ConflictError: class extends Error {}, DuplicateLanguageError: class extends Error {} }));
 vi.mock('../../src/data/practice-repository', () => ({ practiceRepository: { latest: api.latest } }));
 vi.mock('../../src/features/drilling/repository', () => ({ drillRepository: { latest: api.latestDrill }, phraseRepository: { list: vi.fn().mockResolvedValue([]) } }));
@@ -36,11 +37,121 @@ beforeEach(() => {
   api.latestDrill.mockResolvedValue(null);
   api.getCards.mockResolvedValue([]); api.saveCards.mockResolvedValue(undefined);
   api.getImageData.mockResolvedValue(null);
+  api.deleteCards.mockResolvedValue(undefined);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const zoomCard: Card = { id: 'tea', sourceLanguage: 'zh', targetLanguage: 'ru', sourceText: '茶', translations: ['чай'], transcription: null, note: null, example: null,
   status: 'learning', partsOfSpeech: [], forms: [], assets: [], createdAt: '2026-01-01', updatedAt: '2026-01-01', deletedAt: null, revision: 1 };
+
+const selectionCards: Card[] = [zoomCard, { ...zoomCard, id: 'rice', sourceText: '米饭', translations: ['рис'] }, { ...zoomCard, id: 'water', sourceText: '水', translations: ['вода'], status: 'known' }];
+
+test('selection survives search and sort, selects only found cards, and cancel preserves choices', async () => {
+  api.getCards.mockResolvedValue(selectionCards);
+  render(<Library language={languages[1]} languages={languages} online onChanged={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: l.selectCards }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }));
+  const all = screen.getByRole('checkbox', { name: 'Выбрать все найденные (3)' }) as HTMLInputElement;
+  expect(all.indeterminate).toBe(true);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'рис' } });
+  expect(screen.getByText('Из них скрыто фильтрами: 1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все найденные (1)' }));
+  expect(screen.getByText('Выбрано карточек: 2')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все найденные (1)' }));
+  expect(screen.getByText('Выбрано карточек: 1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все найденные (1)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранные (2)' }));
+  expect(screen.getByText(/Будет удалено карточек: 2/u)).toBeTruthy();
+  expect(api.deleteCards).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: l.cancel }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+  fireEvent.change(screen.getByRole('combobox', { name: l.sort }), { target: { value: 'translation' } });
+  expect((screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole('checkbox', { name: 'Выбрать карточку: 米饭' }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole('checkbox', { name: 'Выбрать карточку: 水' }) as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: l.clearSelection }));
+  expect(screen.getByText('Выбрано карточек: 0')).toBeTruthy();
+});
+
+test('bulk deletion requires confirmation, keeps unrelated cards and refreshes the library', async () => {
+  let remaining = [...selectionCards]; const onChanged = vi.fn().mockResolvedValue(undefined);
+  api.getCards.mockImplementation(async () => remaining);
+  api.deleteCards.mockImplementation(async (selected: Card[]) => { remaining = remaining.filter((card) => !selected.some((item) => item.id === card.id)); });
+  render(<Library language={languages[1]} languages={languages} online onChanged={onChanged} />);
+  await screen.findByRole('button', { name: `${l.editCard}: 茶` });
+  fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
+  fireEvent.click(screen.getByRole('button', { name: 'Выбрать карточку: 茶' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 米饭' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранные (2)' }));
+  expect(api.deleteCards).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Удалить 2' })); });
+  expect(api.deleteCards).toHaveBeenCalledExactlyOnceWith([selectionCards[0], selectionCards[1]]);
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Удалено карточек: 2.')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: `${l.editCard}: 水` })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: `${l.editCard}: 茶` })).toBeNull();
+});
+
+test('offline selection and zoom work, Chinese print actions are clearly unavailable, and a language switch resets selection', async () => {
+  api.getCards.mockImplementation(async (language: string) => language === 'zh' ? selectionCards : [{ ...zoomCard, sourceLanguage: 'en', sourceText: 'tea' }]);
+  const view = render(<Library language={languages[1]} languages={languages} online={false} onChanged={vi.fn()} />);
+  await screen.findByRole('button', { name: `${l.enlargeWord}: 茶` });
+  fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }));
+  expect((screen.getByRole('button', { name: 'Удалить выбранные (1)' }) as HTMLButtonElement).disabled).toBe(true);
+  for (const name of [l.printWorksheetsLater, l.printCardsLater]) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: `${l.enlargeWord}: 茶` }));
+  fireEvent.click(screen.getByRole('button', { name: l.close }));
+  expect(screen.getByText('Выбрано карточек: 1')).toBeTruthy();
+  view.rerender(<Library key="en" language={languages[0]} languages={languages} online onChanged={vi.fn()} />);
+  await screen.findByRole('button', { name: `${l.editCard}: tea` });
+  fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
+  expect(screen.getByText('Выбрано карточек: 0')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: l.printWorksheetsLater })).toBeNull();
+  expect(api.deleteCards).not.toHaveBeenCalled();
+});
+
+test('a failed delete keeps the selection and allows retrying without selecting everything again', async () => {
+  api.getCards.mockResolvedValue(selectionCards);
+  api.deleteCards.mockRejectedValueOnce(new Error('disk error'));
+  render(<Library language={languages[1]} languages={languages} online onChanged={vi.fn()} />);
+  await screen.findByRole('button', { name: `${l.editCard}: 茶` });
+  fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранные (1)' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Удалить 1' })); });
+  expect(screen.getByRole('alert').textContent).toContain(l.saveError);
+  expect(screen.getByRole('dialog', { name: l.deleteSelectedTitle })).toBeTruthy();
+  expect(api.deleteCards).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: l.cancel }));
+  expect((screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }) as HTMLInputElement).checked).toBe(true);
+  api.getCards.mockResolvedValue(selectionCards.slice(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранные (1)' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Удалить 1' })); });
+  expect(api.deleteCards).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Удалено карточек: 1.')).toBeTruthy();
+});
+
+test('a revision conflict reloads cards and requires confirming the updated selection again', async () => {
+  api.getCards.mockResolvedValue(selectionCards);
+  api.deleteCards.mockRejectedValueOnce(new ConflictError('conflict'));
+  render(<Library language={languages[1]} languages={languages} online onChanged={vi.fn()} />);
+  await screen.findByRole('button', { name: `${l.editCard}: 茶` });
+  fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранные (1)' }));
+  const updated = { ...selectionCards[0], revision: 2, translations: ['новый перевод'] };
+  api.getCards.mockResolvedValue([updated, ...selectionCards.slice(1)]);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Удалить 1' })); });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain(l.selectionChanged);
+  expect(screen.getByText('новый перевод')).toBeTruthy();
+  expect(api.deleteCards).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранные (1)' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Удалить 1' })); });
+  expect(api.deleteCards).toHaveBeenLastCalledWith([updated]);
+});
 
 test('zoom is click-only, works offline and closes without opening the card editor', async () => {
   api.getCards.mockResolvedValue([zoomCard]);
