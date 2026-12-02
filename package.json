@@ -13,8 +13,8 @@
     "tauri": "tauri",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
-    "desktop:drilling": "tauri dev --config src-tauri/tauri.drilling.conf.json",
-    "desktop:drilling:build": "tauri build --debug --config src-tauri/tauri.drilling.conf.json",
+    "desktop:drilling": "tauri dev",
+    "desktop:drilling:build": "tauri build --debug",
     "check:schema": "python3 scripts/check_schema.py"
   },
   "dependencies": {
