@@ -22,6 +22,8 @@ export const libraryText = {
   card: 'Карточка',
   addCard: 'Добавить карточку',
   editCard: 'Изменить карточку',
+  enlargeWord: 'Увеличить запись',
+  enlargedWord: 'Рассмотреть слово',
   addList: 'Добавить списком',
   source: 'Слово или выражение',
   characters: 'Иероглифы',
