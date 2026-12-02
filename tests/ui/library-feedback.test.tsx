@@ -9,7 +9,7 @@ import type { Card } from '../../src/domain/models';
 import { RECENT_CARD_WINDOW_MS } from '../../src/domain/card-recency';
 
 const api = vi.hoisted(() => ({ getLanguages: vi.fn(), getPreferences: vi.fn(), getSummary: vi.fn(), getCards: vi.fn(),
-  deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn() }));
+  deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn(), getImageData: vi.fn() }));
 vi.mock('../../src/data/repository', () => ({ repository: api, ConflictError: class extends Error {}, DuplicateLanguageError: class extends Error {} }));
 vi.mock('../../src/data/practice-repository', () => ({ practiceRepository: { latest: api.latest } }));
 vi.mock('../../src/platform/network', () => ({ requireConnection: vi.fn().mockResolvedValue(undefined), OfflineError: class extends Error {} }));
@@ -33,8 +33,58 @@ beforeEach(() => {
   api.getSummary.mockResolvedValue({ total: 4, learning: 4, known: 0 });
   api.latest.mockResolvedValue(null); api.deleteLanguage.mockResolvedValue(undefined);
   api.getCards.mockResolvedValue([]); api.saveCards.mockResolvedValue(undefined);
+  api.getImageData.mockResolvedValue(null);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const zoomCard: Card = { id: 'tea', sourceLanguage: 'zh', targetLanguage: 'ru', sourceText: '茶', translations: ['чай'], transcription: null, note: null, example: null,
+  status: 'learning', partsOfSpeech: [], forms: [], assets: [], createdAt: '2026-01-01', updatedAt: '2026-01-01', deletedAt: null, revision: 1 };
+
+test('zoom is click-only, works offline and closes without opening the card editor', async () => {
+  api.getCards.mockResolvedValue([zoomCard]);
+  render(<Library language={languages[1]} languages={languages} online={false} onChanged={vi.fn()} />);
+  const enlarge = await screen.findByRole('button', { name: `${l.enlargeWord}: 茶` });
+  fireEvent.mouseEnter(enlarge);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect((screen.getByRole('button', { name: `${l.editCard}: 茶` }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(enlarge);
+  const dialog = screen.getByRole('dialog', { name: l.enlargedWord });
+  expect(dialog.querySelector('.enlarged-word-text')?.textContent).toBe('茶');
+  expect(api.getImageData).not.toHaveBeenCalled();
+  fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.getImageData).not.toHaveBeenCalled();
+});
+
+test('the card area still edits, while zoom supports close button, backdrop and preserves Arabic direction', async () => {
+  const language = { code: 'ar', name: 'Арабский', direction: 'rtl' as const };
+  api.getCards.mockResolvedValue([{ ...zoomCard, sourceLanguage: 'ar', sourceText: 'العربية' }]);
+  render(<Library language={language} languages={[language]} online onChanged={vi.fn()} />);
+  const enlarge = await screen.findByRole('button', { name: `${l.enlargeWord}: العربية` });
+  fireEvent.click(enlarge);
+  let dialog = screen.getByRole('dialog', { name: l.enlargedWord });
+  expect(dialog.querySelector('.enlarged-word-text')?.getAttribute('dir')).toBe('rtl');
+  fireEvent.click(screen.getByRole('button', { name: l.close }));
+  fireEvent.click(enlarge);
+  dialog = screen.getByRole('dialog', { name: l.enlargedWord });
+  fireEvent.click(dialog.querySelector('.enlarged-word-text')!);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.pointerDown(dialog, { clientX: -10, clientY: -10 });
+  fireEvent.click(dialog, { clientX: -10, clientY: -10 });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: `${l.editCard}: العربية` })); });
+  expect(api.getImageData).toHaveBeenCalledExactlyOnceWith('tea');
+  expect(screen.getByRole('dialog', { name: `${l.editCard} · Арабский` })).toBeTruthy();
+});
+
+test('Latin-only cards retain the original edit action without a zoom trigger', async () => {
+  api.getCards.mockResolvedValue([{ ...zoomCard, sourceLanguage: 'en', sourceText: 'huge' }]);
+  render(<Library language={languages[0]} languages={languages} online onChanged={vi.fn()} />);
+  const edit = await screen.findByRole('button', { name: `${l.editCard}: huge` });
+  expect(screen.queryByRole('button', { name: `${l.enlargeWord}: huge` })).toBeNull();
+  await act(async () => { fireEvent.click(edit); });
+  expect(screen.getByRole('dialog', { name: `${l.editCard} · Английский` })).toBeTruthy();
+});
 
 test('recent highlighting respects sort, creation time and expiration while the library stays open', async () => {
   vi.useFakeTimers();

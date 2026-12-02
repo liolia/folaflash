@@ -34,11 +34,16 @@ export function errorMessage(error: unknown): string {
   return l.saveError;
 }
 
-export function Modal({ title, children, onClose, wide = false, busy = false }: {
-  title: string; children: ReactNode; onClose: () => void; wide?: boolean; busy?: boolean;
+export function Modal({ title, children, onClose, wide = false, busy = false, closeOnBackdrop = false }: {
+  title: string; children: ReactNode; onClose: () => void; wide?: boolean; busy?: boolean; closeOnBackdrop?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const startedOnBackdrop = useRef(false);
   const titleId = useId();
+  function isBackdrop(event: { target: EventTarget; currentTarget: HTMLDialogElement; clientX: number; clientY: number }) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return event.target === event.currentTarget && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom);
+  }
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -46,6 +51,11 @@ export function Modal({ title, children, onClose, wide = false, busy = false }: 
     return () => dialog?.close();
   }, []);
   return <dialog ref={ref} className={`modal ${wide ? 'modal-wide' : ''}`} aria-labelledby={titleId}
+    onPointerDown={(event) => { startedOnBackdrop.current = isBackdrop(event); }}
+    onClick={(event) => {
+      if (closeOnBackdrop && !busy && startedOnBackdrop.current && isBackdrop(event)) onClose();
+      startedOnBackdrop.current = false;
+    }}
     onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!busy) onClose(); }}>
     <header className="modal-header"><h2 id={titleId}>{title}</h2><button type="button" className="icon-button" aria-label={l.close} disabled={busy} onClick={onClose}><Icon name="close" /></button></header>
     {children}

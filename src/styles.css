@@ -890,6 +890,15 @@ nav {
 .card-main strong { display: block; font-size: 20px; font-weight: 550; line-height: 1.4; overflow-wrap: anywhere; text-align: start; }
 .card-main .reading { display: block; margin-top: 4px; color: #748064; font-size: 13px; }
 .card-main .translation { display: block; margin-top: 5px; color: #596b5b; font-size: 13px; overflow-wrap: anywhere; }
+.card-with-zoom { position: relative; align-self: stretch; pointer-events: none; }
+.card-edit-target { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 4px; background: transparent; pointer-events: auto; }
+.card-edit-target:disabled { cursor: default; opacity: 1; }
+.card-with-zoom strong { position: relative; }
+.word-zoom-trigger { position: relative; pointer-events: auto; max-width: 100%; padding: 0; border: 0; border-radius: 2px; background: transparent; color: inherit; font: inherit; text-align: inherit; overflow-wrap: anywhere; cursor: zoom-in; text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: transparent; text-decoration-thickness: 1.5px; text-underline-offset: .22em; }
+.word-zoom-trigger:hover:not(:disabled), .word-zoom-trigger:focus-visible { text-decoration-color: currentColor; }
+.modal-body .enlarged-word-text { margin: 0; font-size: clamp(64px, 14vw, 144px); font-weight: 400; line-height: 1.75; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+.modal-body .enlarged-word-reading { margin: 12px 0 0; color: #5d7752; font-size: 22px; text-align: center; overflow-wrap: anywhere; }
+.modal-body .enlarged-word-translation { margin: 16px 0 0; font-size: 16px; text-align: center; overflow-wrap: anywhere; }
 .image-label { display: inline-block; font-size: 10px; color: #68765f; margin-top: 7px; }
 .card-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex-shrink: 0; }
 .card-actions .text-button { font-size: 11px; }
