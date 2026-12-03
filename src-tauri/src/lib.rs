@@ -7,6 +7,28 @@ mod languages;
 mod drilling;
 
 #[tauri::command]
+async fn print_flashcards(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "main" { return Err("Printing is only available in the main window".into()); }
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let target = window.clone();
+    window.run_on_main_thread(move || {
+        // AppKit's shared print settings must only be touched on the main thread.
+        // Tauri uses these settings for the native WebKit print operation.
+        #[cfg(target_os = "macos")]
+        {
+            use objc2_app_kit::{NSPaperOrientation, NSPrintInfo};
+            use objc2_foundation::NSSize;
+            let info = NSPrintInfo::sharedPrintInfo();
+            info.setPaperSize(NSSize { width: 210.0 * 72.0 / 25.4, height: 297.0 * 72.0 / 25.4 });
+            info.setOrientation(NSPaperOrientation::Portrait);
+            info.setScalingFactor(1.0);
+        }
+        let _ = sender.send(target.print().map_err(|error| error.to_string()));
+    }).map_err(|error| error.to_string())?;
+    receiver.await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 fn open_practice(app: tauri::AppHandle) -> Result<(), String> {
     let window = app
         .get_webview_window("practice")
@@ -67,7 +89,7 @@ pub fn run() {
                 .map_err(std::io::Error::other)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![open_practice, close_practice, storage::execute_transaction, storage::check_connection,
+        .invoke_handler(tauri::generate_handler![open_practice, close_practice, print_flashcards, storage::execute_transaction, storage::check_connection,
             practice::latest_practice, practice::start_practice, practice::record_practice_answer, languages::delete_language,
             drilling::latest_drill, drilling::start_drill, drilling::open_drill, drilling::close_drill])
         .on_window_event(|window, event| {

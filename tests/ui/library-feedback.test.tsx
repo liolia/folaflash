@@ -100,7 +100,11 @@ test('offline selection and zoom work, Chinese print actions are clearly unavail
   fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }));
   expect((screen.getByRole('button', { name: 'Удалить выбранные (1)' }) as HTMLButtonElement).disabled).toBe(true);
-  for (const name of [l.printWorksheetsLater, l.printCardsLater]) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: l.printWorksheetsLater }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: l.printCards }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: l.printCards }));
+  expect(screen.getByRole('dialog', { name: 'Карточки для печати' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Вернуться к выбору слов' }));
   fireEvent.click(screen.getByRole('button', { name: `${l.enlargeWord}: 茶` }));
   fireEvent.click(screen.getByRole('button', { name: l.close }));
   expect(screen.getByText('Выбрано карточек: 1')).toBeTruthy();

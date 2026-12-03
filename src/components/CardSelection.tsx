@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { libraryText as l } from '../i18n/library';
 
-export function CardSelection({ count, hidden, found, allFound, someFound, chinese, online, busy, onToggleFound, onClear, onDone, onDelete }: {
+export function CardSelection({ count, hidden, found, allFound, someFound, chinese, online, busy, onToggleFound, onClear, onDone, onDelete, onPrint }: {
   count: number; hidden: number; found: number; allFound: boolean; someFound: boolean; chinese: boolean; online: boolean; busy: boolean;
-  onToggleFound: (checked: boolean) => void; onClear: () => void; onDone: () => void; onDelete: () => void;
+  onToggleFound: (checked: boolean) => void; onClear: () => void; onDone: () => void; onDelete: () => void; onPrint: () => void;
 }) {
   const all = useRef<HTMLInputElement>(null);
   useEffect(() => { if (all.current) all.current.indeterminate = someFound && !allFound; }, [allFound, someFound]);
@@ -15,7 +15,8 @@ export function CardSelection({ count, hidden, found, allFound, someFound, chine
       <label className="selection-all"><input ref={all} type="checkbox" checked={allFound} disabled={busy || !found} onChange={(event) => onToggleFound(event.target.checked)} />{l.selectFound.replace('{count}', String(found))}</label>
       <button className="text-button" disabled={busy || !count} onClick={onClear}>{l.clearSelection}</button>
       <button className="danger" disabled={busy || !count || !online} onClick={onDelete}>{l.deleteSelected.replace('{count}', String(count))}</button>
-      {chinese && <><button className="secondary future-action" disabled title={l.printLaterHelp}>{l.printWorksheetsLater}</button><button className="secondary future-action" disabled title={l.printLaterHelp}>{l.printCardsLater}</button></>}
+      <button className="secondary" disabled={busy || !count} onClick={onPrint}>{l.printCards}</button>
+      {chinese && <button className="secondary future-action" disabled title={l.printLaterHelp}>{l.printWorksheetsLater}</button>}
     </div>
     <p className="selection-hint">{l.selectionHint}</p>
     {chinese && <p className="selection-hint">{l.printLaterHelp}</p>}
