@@ -25,7 +25,21 @@ final class ProofRenderer: NSObject, WKNavigationDelegate {
           const grid = page.querySelector('.fc-grid').getBoundingClientRect();
           const cells = [...page.querySelectorAll('.fc-card')].map(cell => {
             const r = cell.getBoundingClientRect();
-            return { id: cell.dataset.cardId, x: (r.left - box.left) / mm, y: (r.top - box.top) / mm, w: r.width / mm, h: r.height / mm };
+            const word = cell.querySelector('.fc-word');
+            const range = document.createRange();
+            if (word) range.selectNodeContents(word);
+            const textLines = word ? range.getClientRects().length : 0;
+            const splitWords = [];
+            if (word?.firstChild?.nodeType === Node.TEXT_NODE) {
+              for (const match of word.textContent.matchAll(/\\S+/gu)) {
+                range.setStart(word.firstChild, match.index); range.setEnd(word.firstChild, match.index + match[0].length);
+                const rows = new Set([...range.getClientRects()].filter(r => r.width > .5).map(r => Math.round(r.top)));
+                if (rows.size > 1) splitWords.push(match[0]);
+              }
+            }
+            return { id: cell.dataset.cardId, x: (r.left - box.left) / mm, y: (r.top - box.top) / mm, w: r.width / mm, h: r.height / mm,
+              text: word?.textContent ?? '', fontPt: word ? parseFloat(getComputedStyle(word).fontSize) * 72 / 96 : null,
+              textLines, splitWords };
           });
           return { side: page.dataset.side, sheet: page.dataset.sheet, width: box.width / mm, height: box.height / mm, gridWidth: grid.width / mm, gridHeight: grid.height / mm, cells };
         });
