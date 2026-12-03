@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { libraryText as l } from '../i18n/library';
 
-export function CardSelection({ count, hidden, found, allFound, someFound, chinese, online, busy, onToggleFound, onClear, onDone, onDelete, onPrint }: {
+export function CardSelection({ count, hidden, found, allFound, someFound, chinese, online, busy, onToggleFound, onClear, onDone, onDelete, onPrint, onWorksheets }: {
   count: number; hidden: number; found: number; allFound: boolean; someFound: boolean; chinese: boolean; online: boolean; busy: boolean;
-  onToggleFound: (checked: boolean) => void; onClear: () => void; onDone: () => void; onDelete: () => void; onPrint: () => void;
+  onToggleFound: (checked: boolean) => void; onClear: () => void; onDone: () => void; onDelete: () => void; onPrint: () => void; onWorksheets: () => void;
 }) {
   const all = useRef<HTMLInputElement>(null);
   useEffect(() => { if (all.current) all.current.indeterminate = someFound && !allFound; }, [allFound, someFound]);
@@ -16,9 +16,8 @@ export function CardSelection({ count, hidden, found, allFound, someFound, chine
       <button className="text-button" disabled={busy || !count} onClick={onClear}>{l.clearSelection}</button>
       <button className="danger" disabled={busy || !count || !online} onClick={onDelete}>{l.deleteSelected.replace('{count}', String(count))}</button>
       <button className="secondary" disabled={busy || !count} onClick={onPrint}>{l.printCards}</button>
-      {chinese && <button className="secondary future-action" disabled title={l.printLaterHelp}>{l.printWorksheetsLater}</button>}
+      {chinese && <button className="secondary" disabled={busy || !count} onClick={onWorksheets}>{l.printWorksheets}</button>}
     </div>
     <p className="selection-hint">{l.selectionHint}</p>
-    {chinese && <p className="selection-hint">{l.printLaterHelp}</p>}
   </section>;
 }

@@ -93,17 +93,20 @@ test('bulk deletion requires confirmation, keeps unrelated cards and refreshes t
   expect(screen.queryByRole('button', { name: `${l.editCard}: 茶` })).toBeNull();
 });
 
-test('offline selection and zoom work, Chinese print actions are clearly unavailable, and a language switch resets selection', async () => {
+test('offline selection, zoom and print settings work, and a language switch resets selection', async () => {
   api.getCards.mockImplementation(async (language: string) => language === 'zh' ? selectionCards : [{ ...zoomCard, sourceLanguage: 'en', sourceText: 'tea' }]);
   const view = render(<Library language={languages[1]} languages={languages} online={false} onChanged={vi.fn()} />);
   await screen.findByRole('button', { name: `${l.enlargeWord}: 茶` });
   fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }));
   expect((screen.getByRole('button', { name: 'Удалить выбранные (1)' }) as HTMLButtonElement).disabled).toBe(true);
-  expect((screen.getByRole('button', { name: l.printWorksheetsLater }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: l.printWorksheets }) as HTMLButtonElement).disabled).toBe(false);
   expect((screen.getByRole('button', { name: l.printCards }) as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: l.printCards }));
   expect(screen.getByRole('dialog', { name: 'Карточки для печати' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Вернуться к выбору слов' }));
+  fireEvent.click(screen.getByRole('button', { name: l.printWorksheets }));
+  expect(screen.getByRole('dialog', { name: 'Прописи' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Вернуться к выбору слов' }));
   fireEvent.click(screen.getByRole('button', { name: `${l.enlargeWord}: 茶` }));
   fireEvent.click(screen.getByRole('button', { name: l.close }));
@@ -112,7 +115,7 @@ test('offline selection and zoom work, Chinese print actions are clearly unavail
   await screen.findByRole('button', { name: `${l.editCard}: tea` });
   fireEvent.click(screen.getByRole('button', { name: l.selectCards }));
   expect(screen.getByText('Выбрано карточек: 0')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: l.printWorksheetsLater })).toBeNull();
+  expect(screen.queryByRole('button', { name: l.printWorksheets })).toBeNull();
   expect(api.deleteCards).not.toHaveBeenCalled();
 });
 

@@ -22,7 +22,8 @@ final class ProofRenderer: NSObject, WKNavigationDelegate {
         const mm = 96 / 25.4;
         const geometry = sheets.map(page => {
           const box = page.getBoundingClientRect();
-          const grid = page.querySelector('.fc-grid').getBoundingClientRect();
+          const worksheet = page.classList.contains('ws-sheet');
+          const grid = page.querySelector(worksheet ? '.ws-blocks' : '.fc-grid').getBoundingClientRect();
           const cells = [...page.querySelectorAll('.fc-card')].map(cell => {
             const r = cell.getBoundingClientRect();
             const word = cell.querySelector('.fc-word');
@@ -41,7 +42,19 @@ final class ProofRenderer: NSObject, WKNavigationDelegate {
               text: word?.textContent ?? '', fontPt: word ? parseFloat(getComputedStyle(word).fontSize) * 72 / 96 : null,
               textLines, splitWords };
           });
-          return { side: page.dataset.side, sheet: page.dataset.sheet, width: box.width / mm, height: box.height / mm, gridWidth: grid.width / mm, gridHeight: grid.height / mm, cells };
+          const blocks = [...page.querySelectorAll('.ws-block')].map(block => {
+            const r = block.getBoundingClientRect();
+            return { id: block.dataset.cardId, x: (r.left - box.left) / mm, y: (r.top - box.top) / mm, w: r.width / mm, h: r.height / mm };
+          });
+          const writingRows = [...page.querySelectorAll('.ws-row')].map(row => {
+            const r = row.getBoundingClientRect();
+            return { x: (r.left - box.left) / mm, y: (r.top - box.top) / mm, w: r.width / mm, h: r.height / mm,
+              cells: [...row.querySelectorAll('.ws-character')].map(cell => {
+                const c = cell.getBoundingClientRect();
+                return { text: cell.textContent, ink: cell.dataset.ink, w: c.width / mm, h: c.height / mm };
+              }) };
+          });
+          return { kind: worksheet ? 'worksheet' : 'cards', side: page.dataset.side ?? '', sheet: page.dataset.sheet, width: box.width / mm, height: box.height / mm, gridWidth: grid.width / mm, gridHeight: grid.height / mm, cells, blocks, writingRows };
         });
         return {overflow, geometry};
         """, arguments: [:], in: nil, in: .page) { result in

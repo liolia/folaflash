@@ -14,6 +14,7 @@ import { CardEditor } from './CardEditor';
 import { EnlargedWord } from './EnlargedWord';
 import { CardSelection } from './CardSelection';
 import { CardPrintPreview } from '../features/printing/CardPrintPreview';
+import { WorksheetPreview } from '../features/printing/WorksheetPreview';
 import { ConfirmDialog, errorMessage, Notice, WordMark } from './ui';
 
 export function Library({ language, languages, online, onChanged, addOnOpen = false, onAddOpened }: { language: StudyLanguage; languages: StudyLanguage[]; online: boolean; onChanged: () => Promise<void>; addOnOpen?: boolean; onAddOpened?: () => void }) {
@@ -33,7 +34,7 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [deletingSelection, setDeletingSelection] = useState<Card[] | null>(null);
-  const [printingCards, setPrintingCards] = useState<{ cards: Card[]; hidden: number } | null>(null);
+  const [printingCards, setPrintingCards] = useState<{ cards: Card[]; hidden: number; kind: 'cards' | 'worksheets' } | null>(null);
 
   useEffect(() => { setSelecting(false); setSelectedIds(new Set()); setDeletingSelection(null); setPrintingCards(null); }, [language.code]);
   useEffect(() => {
@@ -151,7 +152,8 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
       chinese={language.code === 'zh'} online={online} busy={busy} onToggleFound={(checked) => setSelectedIds((previous) => {
         const next = new Set(previous); for (const card of visible) { if (checked) next.add(card.id); else next.delete(card.id); } return next;
       })} onClear={() => setSelectedIds(new Set())} onDone={() => { setSelecting(false); setSelectedIds(new Set()); setError(''); }}
-      onDelete={() => { setError(''); setDeletingSelection(selected); }} onPrint={() => setPrintingCards({ cards: sortLibraryCards(selected, sort, language.code), hidden })} />}
+      onDelete={() => { setError(''); setDeletingSelection(selected); }} onPrint={() => setPrintingCards({ cards: sortLibraryCards(selected, sort, language.code), hidden, kind: 'cards' })}
+      onWorksheets={() => setPrintingCards({ cards: sortLibraryCards(selected, sort, language.code), hidden, kind: 'worksheets' })} />}
     {loading ? <p role="status">{l.loading}</p> : !cards.length ? <section className="empty-library"><WordMark language={language} /><h2>{l.emptyTitle}</h2><p>{l.emptyHelp}</p></section> : !visible.length ? <section className="empty-library"><h2>{l.noMatches}</h2><p>{l.noMatchesHelp}</p></section> : <ul className="word-list">{visible.map((card) => {
       const recent = sort === 'newest' && isRecentlyAdded(card.createdAt, now);
       const checked = selecting && selectedIds.has(card.id);
@@ -171,7 +173,9 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
       <div className="card-actions"><span className={`status-pill ${card.status}`}>{l[card.status]}</span>{!selecting && <><button className="text-button" onClick={() => { void toggleStatus(card); }} disabled={!online || busy}>{card.status === 'known' ? l.markLearning : l.markKnown}</button><button className="delete-button" onClick={() => { setError(''); setDeleting(card); }} disabled={!online || busy} aria-label={`${l.delete}: ${card.sourceText}`}>{l.delete}</button></>}</div>
     </li>; })}</ul>}
     {enlarged && <EnlargedWord card={enlarged} language={language} onClose={() => setEnlarged(null)} />}
-    {printingCards && <CardPrintPreview cards={printingCards.cards} language={language} hiddenCount={printingCards.hidden} onClose={() => setPrintingCards(null)} />}
+    {printingCards && (printingCards.kind === 'worksheets'
+      ? <WorksheetPreview cards={printingCards.cards} hiddenCount={printingCards.hidden} onClose={() => setPrintingCards(null)} />
+      : <CardPrintPreview cards={printingCards.cards} language={language} hiddenCount={printingCards.hidden} onClose={() => setPrintingCards(null)} />)}
     {editor && <CardEditor initial={editor} language={language} online={online} onClose={() => setEditor(null)} onSaved={(keepOpen) => { if (!keepOpen) { setEditor(null); setNotice(l.saved); } void changed(); }} />}
     {bulk && <BulkImport language={language} languages={languages} cards={cards} online={online} onClose={() => setBulk(false)} onSaved={(count) => { setBulk(false); setNotice(l.addedCount.replace('{count}', String(count))); void changed(); }} />}
     {deleting && <ConfirmDialog title={l.deleteTitle} confirm={l.delete} onConfirm={() => { void remove(); }} onCancel={() => { setDeleting(null); setError(''); }} busy={busy} error={error}><p><bdi>{deleting.sourceText}</bdi></p><p>{l.deleteHelp}</p></ConfirmDialog>}
