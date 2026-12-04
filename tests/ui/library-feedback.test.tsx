@@ -10,14 +10,14 @@ import { RECENT_CARD_WINDOW_MS } from '../../src/domain/card-recency';
 import { ConflictError } from '../../src/data/repository';
 
 const api = vi.hoisted(() => ({ getLanguages: vi.fn(), getPreferences: vi.fn(), getSummary: vi.fn(), getCards: vi.fn(),
-  deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn(), latestDrill: vi.fn(), getImageData: vi.fn(), deleteCards: vi.fn() }));
+  addLanguage: vi.fn(), deleteLanguage: vi.fn(), saveCards: vi.fn(), latest: vi.fn(), latestDrill: vi.fn(), getImageData: vi.fn(), deleteCards: vi.fn(), connectionStatus: 'online' }));
 vi.mock('../../src/data/repository', () => ({ repository: api, ConflictError: class extends Error {}, DuplicateLanguageError: class extends Error {} }));
 vi.mock('../../src/data/practice-repository', () => ({ practiceRepository: { latest: api.latest } }));
 vi.mock('../../src/features/drilling/repository', () => ({ drillRepository: { latest: api.latestDrill }, phraseRepository: { list: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../../src/platform/network', () => ({ requireConnection: vi.fn().mockResolvedValue(undefined), OfflineError: class extends Error {} }));
 vi.mock('../../src/platform/desktop', () => ({ isDesktop: true, isPracticeWindow: false, isDrillingWindow: false, getStorageDirectory: vi.fn().mockResolvedValue('/test'), openPracticeWindow: vi.fn(), closePracticeWindow: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
-vi.mock('../../src/components/connection', () => ({ ConnectionBanner: () => null, useConnection: () => ({ status: 'online', refresh: vi.fn() }) }));
+vi.mock('../../src/components/connection', () => ({ ConnectionBanner: () => null, useConnection: () => ({ status: api.connectionStatus, refresh: vi.fn() }) }));
 
 import { App } from '../../src/App';
 import { BulkImport } from '../../src/components/BulkImport';
@@ -31,6 +31,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   api.getLanguages.mockResolvedValue(languages);
+  api.addLanguage.mockReset(); api.connectionStatus = 'online';
   api.getPreferences.mockResolvedValue(DEFAULT_PREFERENCES);
   api.getSummary.mockResolvedValue({ total: 4, learning: 4, known: 0 });
   api.latest.mockResolvedValue(null); api.deleteLanguage.mockResolvedValue(undefined);
@@ -40,6 +41,64 @@ beforeEach(() => {
   api.deleteCards.mockResolvedValue(undefined);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+test('a new installation asks for a language and opens only the selected Arabic library', async () => {
+  const arabic = { code: 'ar', name: 'Арабский', direction: 'rtl' as const };
+  api.getLanguages.mockResolvedValue([]);
+  api.getSummary.mockResolvedValue({ total: 0, learning: 0, known: 0 });
+  api.addLanguage.mockImplementation(async () => {
+    api.getLanguages.mockResolvedValue([arabic]);
+    api.getPreferences.mockResolvedValue({ ...DEFAULT_PREFERENCES, activeLanguage: 'ar' });
+  });
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: l.noLanguages })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Начать сессию' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: l.addLanguage }));
+  const choice = screen.getByRole('combobox', { name: l.languageChoice }) as HTMLSelectElement;
+  expect(choice.value).toBe('');
+  for (const name of ['Английский', 'Китайский', 'Иврит']) expect(screen.getByRole('option', { name })).toBeTruthy();
+  expect(screen.getByRole('button', { name: l.add }).hasAttribute('disabled')).toBe(true);
+  fireEvent.change(choice, { target: { value: 'ar' } });
+  expect((screen.getByRole('combobox', { name: l.writingDirection }) as HTMLSelectElement).value).toBe('rtl');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: l.add })); });
+  expect(api.addLanguage).toHaveBeenCalledExactlyOnceWith(arabic);
+  expect(await screen.findByRole('button', { name: 'Удалить язык: Арабский' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Удалить язык: Английский' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Удалить язык: Китайский' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Лексика' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Говорение' })).toBeTruthy();
+});
+
+test('first-language selection can be cancelled, retried after failure, or set to a custom RTL language', async () => {
+  api.getLanguages.mockResolvedValue([]);
+  api.addLanguage.mockRejectedValue(new Error('database unavailable'));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: l.addLanguage }));
+  fireEvent.change(screen.getByRole('combobox', { name: l.languageChoice }), { target: { value: 'zh' } });
+  fireEvent.click(screen.getByRole('button', { name: l.cancel }));
+  expect(api.addLanguage).not.toHaveBeenCalled();
+  expect(screen.getByRole('heading', { name: l.noLanguages })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: l.addLanguage }));
+  fireEvent.change(screen.getByRole('combobox', { name: l.languageChoice }), { target: { value: 'custom' } });
+  fireEvent.change(screen.getByRole('textbox', { name: l.languageName }), { target: { value: 'Мой язык' } });
+  fireEvent.change(screen.getByRole('combobox', { name: l.writingDirection }), { target: { value: 'rtl' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: l.add })); });
+  expect(screen.getByRole('alert').textContent).toBe(l.saveError);
+  expect((screen.getByRole('textbox', { name: l.languageName }) as HTMLInputElement).value).toBe('Мой язык');
+  api.addLanguage.mockResolvedValue(undefined);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: l.add })); });
+  expect(api.addLanguage).toHaveBeenLastCalledWith({ code: expect.stringMatching(/^custom-/u), name: 'Мой язык', direction: 'rtl' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('first-language setup respects the offline restriction without silently creating defaults', async () => {
+  api.getLanguages.mockResolvedValue([]); api.connectionStatus = 'offline';
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: l.noLanguages })).toBeTruthy();
+  expect(screen.getByRole('button', { name: l.addLanguage }).hasAttribute('disabled')).toBe(true);
+  expect(api.addLanguage).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
 
 const zoomCard: Card = { id: 'tea', sourceLanguage: 'zh', targetLanguage: 'ru', sourceText: '茶', translations: ['чай'], transcription: null, note: null, example: null,
   status: 'learning', partsOfSpeech: [], forms: [], assets: [], createdAt: '2026-01-01', updatedAt: '2026-01-01', deletedAt: null, revision: 1 };

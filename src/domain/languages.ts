@@ -51,8 +51,10 @@ export function getLanguageProfile(code: LanguageCode): LanguageProfile {
   return { ...generic, code };
 }
 
-export const LANGUAGE_CATALOG: readonly StudyLanguage[] = [
+export const LANGUAGE_CATALOG: readonly StudyLanguage[] = ([
+  { code: 'en', name: 'Английский', direction: 'ltr' },
   { code: 'ar', name: 'Арабский', direction: 'rtl' },
+  { code: 'zh', name: 'Китайский', direction: 'ltr' },
   { code: 'ja', name: 'Японский', direction: 'ltr' },
   { code: 'fr', name: 'Французский', direction: 'ltr' },
   { code: 'de', name: 'Немецкий', direction: 'ltr' },
@@ -64,7 +66,7 @@ export const LANGUAGE_CATALOG: readonly StudyLanguage[] = [
   { code: 'he', name: 'Иврит', direction: 'rtl' },
   { code: 'fa', name: 'Персидский', direction: 'rtl' },
   { code: 'hi', name: 'Хинди', direction: 'ltr' },
-];
+] satisfies StudyLanguage[]).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 
 export function languageMarker(language: StudyLanguage): string {
   if (language.code === 'zh') return '中文';

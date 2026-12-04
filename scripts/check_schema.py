@@ -204,5 +204,42 @@ class StorageChecks(unittest.TestCase):
         finally:
             legacy.close()
 
+    def test_first_launch_has_no_languages_and_keeps_the_chosen_one_after_reopen(self):
+        self.db.executescript(SCHEMA.with_name('007_first_language.sql').read_text())
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM study_languages').fetchone()[0], 0)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM cards').fetchone()[0], 0)
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM drill_phrases').fetchone()[0], 0)
+        self.db.execute("INSERT INTO study_languages(code,name,name_key,direction,created_at,updated_at) VALUES ('ar','Арабский','арабский','rtl',?,?)", (STAMP, STAMP))
+        self.db.execute("INSERT INTO settings(key,value,updated_at) VALUES ('activeLanguage','ar',?)", (STAMP,))
+        self.db.commit()
+        with sqlite3.connect(self.path) as reopened:
+            self.assertEqual(reopened.execute('SELECT code,direction FROM study_languages').fetchall(), [('ar', 'rtl')])
+            self.assertEqual(reopened.execute("SELECT value FROM settings WHERE key='activeLanguage'").fetchone()[0], 'ar')
+
+    def test_first_language_upgrade_preserves_every_used_or_customized_installation(self):
+        cases = [
+            "INSERT INTO cards(id,source_language,target_language,source_text,created_at,updated_at) VALUES ('old','zh','ru','字','1','1')",
+            "INSERT INTO cards(id,source_language,target_language,source_text,created_at,updated_at,deleted_at) VALUES ('deleted','en','ru','old','1','1','2')",
+            "INSERT INTO drill_phrases(id,source_language,text,created_at,updated_at) VALUES ('p','zh','你好','1','1')",
+            "INSERT INTO practice_sessions(id,options_json,planned_count,created_at,updated_at) VALUES ('s','{}',1,'1','1')",
+            "INSERT INTO drill_sessions(id,source_language,options_json,queue_json,created_at,updated_at) VALUES ('s','zh','{}','[]','1','1')",
+            "INSERT INTO settings(key,value,updated_at) VALUES ('activeLanguage','en','1')",
+            "INSERT INTO study_languages(code,name,name_key,direction,created_at,updated_at) VALUES ('he','Иврит','иврит','rtl','1','1')",
+            "UPDATE study_languages SET deleted_at='2',revision=2 WHERE code='zh'",
+            "UPDATE study_languages SET revision=2 WHERE code='en'",
+            "UPDATE study_languages SET name='English',name_key='english' WHERE code='en'",
+            "UPDATE settings SET value='characters' WHERE key='chinesePrompt'",
+        ]
+        for change in cases:
+            with self.subTest(change=change), sqlite3.connect(':memory:') as legacy:
+                for path in sorted(SCHEMA.parent.glob('*.sql')):
+                    if path.name.startswith('007_'):
+                        break
+                    legacy.executescript(path.read_text())
+                legacy.execute(change)
+                before = '\n'.join(legacy.iterdump())
+                legacy.executescript(SCHEMA.with_name('007_first_language.sql').read_text())
+                self.assertEqual('\n'.join(legacy.iterdump()), before)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

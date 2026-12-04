@@ -48,9 +48,8 @@ async fn close_practice(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let migrations = vec![Migration {
+fn database_migrations() -> Vec<Migration> {
+    vec![Migration {
         version: 1,
         description: "initial_local_schema",
         sql: include_str!("../migrations/001_initial.sql"),
@@ -80,7 +79,17 @@ pub fn run() {
         description: "optional_word_and_phrase_tags",
         sql: include_str!("../migrations/006_tags.sql"),
         kind: MigrationKind::Up,
-    }];
+    }, Migration {
+        version: 7,
+        description: "choose_first_language_instead_of_unused_defaults",
+        sql: include_str!("../migrations/007_first_language.sql"),
+        kind: MigrationKind::Up,
+    }]
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let migrations = database_migrations();
 
     tauri::Builder::default()
         .register_uri_scheme_protocol("worksheet-font", |context, request| worksheet_font::response(request, context.webview_label() == "main"))
@@ -141,4 +150,52 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod language_setup_tests {
+    use super::*;
+    use sqlx::{migrate::Migrator, SqlitePool};
+
+    async fn migrator(through: i64) -> Migrator {
+        let mut migrator = Migrator::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations").as_path()).await.unwrap();
+        migrator.migrations.to_mut().retain(|migration| migration.version <= through);
+        // Verify the exact SQL/version shipped by the plugin, not a test schema.
+        let registered = database_migrations();
+        for migration in migrator.iter() {
+            let actual = registered.iter().find(|item| item.version == migration.version).unwrap();
+            assert_eq!(migration.sql.as_ref(), actual.sql);
+        }
+        migrator
+    }
+
+    #[test]
+    fn new_database_starts_without_languages_and_does_not_reseed_after_selection() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+            let migrations = migrator(7).await;
+            migrations.run(&pool).await.unwrap();
+            assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM study_languages").fetch_one(&pool).await.unwrap(), 0);
+            sqlx::raw_sql("INSERT INTO study_languages(code,name,name_key,direction,created_at,updated_at) VALUES ('he','Иврит','иврит','rtl','1','1');
+                INSERT INTO settings(key,value,updated_at) VALUES ('activeLanguage','he','1');").execute(&pool).await.unwrap();
+            migrations.run(&pool).await.unwrap();
+            assert_eq!(sqlx::query_as::<_, (String, String)>("SELECT code,direction FROM study_languages").fetch_all(&pool).await.unwrap(), vec![("he".into(), "rtl".into())]);
+        });
+    }
+
+    #[test]
+    fn upgrading_v6_retains_languages_content_and_original_migration_checksums() {
+        tauri::async_runtime::block_on(async {
+            let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+            migrator(6).await.run(&pool).await.unwrap();
+            let checksums = sqlx::query_as::<_, (i64, Vec<u8>)>("SELECT version,checksum FROM _sqlx_migrations ORDER BY version").fetch_all(&pool).await.unwrap();
+            sqlx::raw_sql("INSERT INTO cards(id,source_language,target_language,source_text,created_at,updated_at,tags_json) VALUES ('word','zh','ru','字','old','old','[\"урок_1\"]');
+                INSERT INTO drill_phrases(id,source_language,text,created_at,updated_at) VALUES ('phrase','en','A phrase.','old','old');").execute(&pool).await.unwrap();
+            migrator(7).await.run(&pool).await.unwrap();
+            assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM study_languages").fetch_one(&pool).await.unwrap(), 2);
+            assert_eq!(sqlx::query_as::<_, (String, String, String, i64)>("SELECT source_text,created_at,tags_json,revision FROM cards").fetch_one(&pool).await.unwrap(), ("字".into(), "old".into(), "[\"урок_1\"]".into(), 1));
+            assert_eq!(sqlx::query_scalar::<_, String>("SELECT text FROM drill_phrases").fetch_one(&pool).await.unwrap(), "A phrase.");
+            assert_eq!(sqlx::query_as::<_, (i64, Vec<u8>)>("SELECT version,checksum FROM _sqlx_migrations WHERE version<=6 ORDER BY version").fetch_all(&pool).await.unwrap(), checksums);
+        });
+    }
 }

@@ -9,6 +9,9 @@ db = sqlite3.connect(':memory:')
 db.execute('PRAGMA foreign_keys=ON')
 for path in sorted((Path(__file__).resolve().parents[2] / 'src-tauri/migrations').glob('*.sql')):
     db.executescript(path.read_text())
+# A new installation now has no languages until the user adds one.
+for code, name in [('en', 'Английский'), ('zh', 'Китайский')]:
+    db.execute("INSERT INTO study_languages(code,name,name_key,direction,created_at,updated_at) VALUES (?,?,?,'ltr','old-time','old-time')", (code, name, name.lower()))
 for identifier, language, tags in [('a', 'zh', ['old']), ('b', 'zh', ['keep']), ('c', 'en', ['outside'])]:
     db.execute("INSERT INTO cards(id, source_language, target_language, source_text, created_at, updated_at, tags_json) VALUES (?,?,'ru',?,'old-time','old-time',?)", (identifier, language, identifier, json.dumps(tags)))
     db.execute("INSERT INTO translations(id, card_id, text, created_at, updated_at) VALUES (?,?,?,'1','1')", ('t'+identifier, identifier, 'translation'))
