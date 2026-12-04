@@ -8,6 +8,7 @@ import { prepareImage } from '../platform/images';
 import { libraryText as l } from '../i18n/library';
 import { FEATURES } from '../features';
 import { ConfirmDialog, errorMessage, Modal, Notice } from './ui';
+import { TagField } from './Tags';
 
 export function CardEditor({ initial, language, onSaved, onClose, online }: {
   initial: CardDraft; language: StudyLanguage; onSaved: (keepOpen: boolean) => void;
@@ -68,6 +69,7 @@ export function CardEditor({ initial, language, onSaved, onClose, online }: {
           <label>{chinese ? l.characters : l.source}<textarea ref={sourceRef} autoFocus required rows={2} maxLength={2000} value={draft.sourceText} dir={language.direction} lang={language.code.startsWith('custom-') ? undefined : language.code} onChange={(event) => update('sourceText', event.target.value)} disabled={busy} /></label>
           <label>{l.translation}<input required maxLength={2000} value={draft.translations[0] ?? ''} lang="ru" onChange={(event) => update('translations', [event.target.value, ...draft.translations.slice(1)])} disabled={busy} /></label>
           {chinese && <label>{l.pinyin}<input value={draft.reading} maxLength={2000} onChange={(event) => update('reading', event.target.value)} disabled={busy} /><small>{l.pinyinHelp}</small></label>}
+          <TagField value={draft.tags} onChange={(value) => update('tags', value)} disabled={busy} />
           <details className="extra-fields"><summary>{l.extraFields}</summary><div className="form-fields">
             <fieldset className="parts-of-speech"><legend>{l.partOfSpeech}</legend><small>{l.partOfSpeechHelp}</small><div className="parts-of-speech-grid">
               {PARTS_OF_SPEECH.map((part) => <label key={part}><input type="checkbox" checked={draft.partsOfSpeech.includes(part)} disabled={busy} onChange={(event) => update('partsOfSpeech', event.target.checked ? [...draft.partsOfSpeech, part] : draft.partsOfSpeech.filter((value) => value !== part))} />{l.partsOfSpeech[part]}</label>)}

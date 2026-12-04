@@ -53,7 +53,7 @@ test('selection survives search and sort, selects only found cards, and cancel p
   fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }));
   const all = screen.getByRole('checkbox', { name: 'Выбрать все найденные (3)' }) as HTMLInputElement;
   expect(all.indeterminate).toBe(true);
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'рис' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: l.search }), { target: { value: 'рис' } });
   expect(screen.getByText('Из них скрыто фильтрами: 1')).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать все найденные (1)' }));
   expect(screen.getByText('Выбрано карточек: 2')).toBeTruthy();
@@ -64,7 +64,7 @@ test('selection survives search and sort, selects only found cards, and cancel p
   expect(screen.getByText(/Будет удалено карточек: 2/u)).toBeTruthy();
   expect(api.deleteCards).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: l.cancel }));
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: l.search }), { target: { value: '' } });
   fireEvent.change(screen.getByRole('combobox', { name: l.sort }), { target: { value: 'translation' } });
   expect((screen.getByRole('checkbox', { name: 'Выбрать карточку: 茶' }) as HTMLInputElement).checked).toBe(true);
   expect((screen.getByRole('checkbox', { name: 'Выбрать карточку: 米饭' }) as HTMLInputElement).checked).toBe(true);

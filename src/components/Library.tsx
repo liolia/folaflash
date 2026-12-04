@@ -16,12 +16,17 @@ import { CardSelection } from './CardSelection';
 import { CardPrintPreview } from '../features/printing/CardPrintPreview';
 import { WorksheetPreview } from '../features/printing/WorksheetPreview';
 import { ConfirmDialog, errorMessage, Notice, WordMark } from './ui';
+import { TagBadges, TagDialog, TagFilter } from './Tags';
+import { hasTags } from '../domain/tags';
+import { tagText } from '../i18n/tags';
 
 export function Library({ language, languages, online, onChanged, addOnOpen = false, onAddOpened }: { language: StudyLanguage; languages: StudyLanguage[]; online: boolean; onChanged: () => Promise<void>; addOnOpen?: boolean; onAddOpened?: () => void }) {
   const [cards, setCards] = useState<Card[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | CardStatus>('all');
   const [sort, setSort] = useState<LibrarySort>('newest');
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagging, setTagging] = useState<{ cards: Card[]; hidden: number } | null>(null);
   const [now, setNow] = useState(Date.now);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -36,7 +41,7 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
   const [deletingSelection, setDeletingSelection] = useState<Card[] | null>(null);
   const [printingCards, setPrintingCards] = useState<{ cards: Card[]; hidden: number; kind: 'cards' | 'worksheets' } | null>(null);
 
-  useEffect(() => { setSelecting(false); setSelectedIds(new Set()); setDeletingSelection(null); setPrintingCards(null); }, [language.code]);
+  useEffect(() => { setSelecting(false); setSelectedIds(new Set()); setDeletingSelection(null); setPrintingCards(null); setTagging(null); setTags([]); }, [language.code]);
   useEffect(() => {
     const available = new Set(cards.map((card) => card.id));
     setSelectedIds((previous) => [...previous].every((id) => available.has(id)) ? previous : new Set([...previous].filter((id) => available.has(id))));
@@ -132,7 +137,7 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
   }
 
   const searched = searchKey(query);
-  const visible = sortLibraryCards(cards.filter((card) => (filter === 'all' || card.status === filter) && (!searched || searchKey([card.sourceText, ...card.translations, card.transcription, ...card.forms.map((form) => form.text), card.note, card.example].filter(Boolean).join('\n')).includes(searched))), sort, language.code);
+  const visible = sortLibraryCards(cards.filter((card) => hasTags(card, tags) && (filter === 'all' || card.status === filter) && (!searched || searchKey([card.sourceText, ...card.translations, card.transcription, ...card.forms.map((form) => form.text), card.note, card.example, ...(card.tags ?? [])].filter(Boolean).join('\n')).includes(searched))), sort, language.code);
   const counts = { all: cards.length, learning: cards.filter((card) => card.status === 'learning').length, known: cards.filter((card) => card.status === 'known').length };
   const selected = cards.filter((card) => selectedIds.has(card.id));
   const visibleIds = new Set(visible.map((card) => card.id));
@@ -148,12 +153,13 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
     <div className="library-toolbar"><label className="search-field"><span className="visually-hidden">{l.search}</span><input type="search" placeholder={l.search} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <label className="library-sort">{l.sort}<select value={sort} onChange={(event) => setSort(event.target.value as LibrarySort)}><option value="newest">{l.sortNewest}</option><option value="source">{language.code === 'zh' ? l.sortPinyin : l.sortSource}</option><option value="translation">{l.sortTranslation}</option></select></label>
       <div className="library-filters" role="group" aria-label={l.status}>{(['all', 'learning', 'known'] as const).map((value) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{l[value]} <span>{counts[value]}</span></button>)}</div></div>
+    <TagFilter items={cards} selected={tags} onChange={setTags} disabled={busy} />
     {selecting && <CardSelection count={selected.length} hidden={hidden} found={visible.length} allFound={visible.length > 0 && visible.every((card) => selectedIds.has(card.id))} someFound={visible.some((card) => selectedIds.has(card.id))}
       chinese={language.code === 'zh'} online={online} busy={busy} onToggleFound={(checked) => setSelectedIds((previous) => {
         const next = new Set(previous); for (const card of visible) { if (checked) next.add(card.id); else next.delete(card.id); } return next;
       })} onClear={() => setSelectedIds(new Set())} onDone={() => { setSelecting(false); setSelectedIds(new Set()); setError(''); }}
       onDelete={() => { setError(''); setDeletingSelection(selected); }} onPrint={() => setPrintingCards({ cards: sortLibraryCards(selected, sort, language.code), hidden, kind: 'cards' })}
-      onWorksheets={() => setPrintingCards({ cards: sortLibraryCards(selected, sort, language.code), hidden, kind: 'worksheets' })} />}
+      onWorksheets={() => setPrintingCards({ cards: sortLibraryCards(selected, sort, language.code), hidden, kind: 'worksheets' })} onTags={() => { setError(''); setTagging({ cards: selected, hidden }); }} />}
     {loading ? <p role="status">{l.loading}</p> : !cards.length ? <section className="empty-library"><WordMark language={language} /><h2>{l.emptyTitle}</h2><p>{l.emptyHelp}</p></section> : !visible.length ? <section className="empty-library"><h2>{l.noMatches}</h2><p>{l.noMatchesHelp}</p></section> : <ul className="word-list">{visible.map((card) => {
       const recent = sort === 'newest' && isRecentlyAdded(card.createdAt, now);
       const checked = selecting && selectedIds.has(card.id);
@@ -168,11 +174,14 @@ export function Library({ language, languages, online, onChanged, addOnOpen = fa
           : card.sourceText}</strong>
         {card.forms.some((form) => form.role === 'reading') && <span className="reading" dir="auto">{card.forms.find((form) => form.role === 'reading')?.text}</span>}
         <span className="translation">{card.translations.join(' / ')}</span>
+        <TagBadges tags={card.tags} />
         {FEATURES.cardImages && card.assets.some((asset) => asset.kind === 'image') && <small className="image-label">{l.hasImage}</small>}
       </div>
       <div className="card-actions"><span className={`status-pill ${card.status}`}>{l[card.status]}</span>{!selecting && <><button className="text-button" onClick={() => { void toggleStatus(card); }} disabled={!online || busy}>{card.status === 'known' ? l.markLearning : l.markKnown}</button><button className="delete-button" onClick={() => { setError(''); setDeleting(card); }} disabled={!online || busy} aria-label={`${l.delete}: ${card.sourceText}`}>{l.delete}</button></>}</div>
     </li>; })}</ul>}
     {enlarged && <EnlargedWord card={enlarged} language={language} onClose={() => setEnlarged(null)} />}
+    {tagging && <TagDialog count={tagging.cards.length} hidden={tagging.hidden} online={online} onClose={() => { setTagging(null); void load().catch(() => setError(l.loadError)); }}
+      onSave={async (values, operation) => { await repository.updateTags(tagging.cards, values, operation); setTagging(null); setNotice(tagText.saved); await changed(); }} />}
     {printingCards && (printingCards.kind === 'worksheets'
       ? <WorksheetPreview cards={printingCards.cards} hiddenCount={printingCards.hidden} onClose={() => setPrintingCards(null)} />
       : <CardPrintPreview cards={printingCards.cards} language={language} hiddenCount={printingCards.hidden} onClose={() => setPrintingCards(null)} />)}

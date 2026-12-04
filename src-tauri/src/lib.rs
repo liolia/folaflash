@@ -75,6 +75,11 @@ pub fn run() {
         description: "separate_drilling_phrases_and_sessions",
         sql: include_str!("../migrations/005_drilling.sql"),
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 6,
+        description: "optional_word_and_phrase_tags",
+        sql: include_str!("../migrations/006_tags.sql"),
+        kind: MigrationKind::Up,
     }];
 
     tauri::Builder::default()

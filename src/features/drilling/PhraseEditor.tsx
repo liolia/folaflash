@@ -8,13 +8,14 @@ import { PhraseTags } from './PhraseFilters';
 import { ConfirmDialog, Modal, Notice, errorMessage } from '../../components/ui';
 import { libraryText as l } from '../../i18n/library';
 import { d } from './text';
+import { TagField } from '../../components/Tags';
 
 export function PhraseEditor({ initial, language, online, onClose, onSaved }: {
   initial: PhraseDraft; language: StudyLanguage; online: boolean; onClose: () => void; onSaved: () => void;
 }) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [discard, setDiscard] = useState(false);
-  function update(key: keyof PhraseDraft, value: string) { setDraft((previous) => ({ ...previous, [key]: value })); }
+  function update<K extends keyof PhraseDraft>(key: K, value: PhraseDraft[K]) { setDraft((previous) => ({ ...previous, [key]: value })); }
   function close() { if (JSON.stringify(draft) !== JSON.stringify(initial)) setDiscard(true); else onClose(); }
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -29,6 +30,7 @@ export function PhraseEditor({ initial, language, online, onClose, onSaved }: {
       <div className="modal-body form-fields">
         <label>{d.phrase}<textarea required rows={3} maxLength={2000} value={draft.text} dir={language.direction} autoFocus disabled={busy} onChange={(event) => update('text', event.target.value)} /></label>
         <PhraseTags topic={draft.topic} grammar={draft.grammar} disabled={busy} onTopic={(value) => update('topic', value)} onGrammar={(value) => update('grammar', value)} />
+        <TagField value={draft.tags} onChange={(value) => update('tags', value)} disabled={busy} />
         <details><summary>{d.extra}</summary><div className="form-fields">
           <label>{d.translation}<textarea rows={2} maxLength={2000} value={draft.translation} disabled={busy} onChange={(event) => update('translation', event.target.value)} /></label>
           <label>{d.reading}<input maxLength={2000} value={draft.reading} disabled={busy} onChange={(event) => update('reading', event.target.value)} /></label>

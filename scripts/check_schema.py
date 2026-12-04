@@ -20,6 +20,7 @@ class StorageChecks(unittest.TestCase):
         self.db.executescript(SCHEMA.with_name("003_parts_of_speech.sql").read_text())
         self.db.executescript(SCHEMA.with_name("004_practice.sql").read_text())
         self.db.executescript(SCHEMA.with_name("005_drilling.sql").read_text())
+        self.db.executescript(SCHEMA.with_name("006_tags.sql").read_text())
 
     def tearDown(self):
         self.db.close()
@@ -173,6 +174,35 @@ class StorageChecks(unittest.TestCase):
                 self.db.execute(insert, ('batch-invalid', 'missing-language', 'Second.', '', '', STAMP, STAMP))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM drill_phrases WHERE id = 'batch-valid'").fetchone()[0], 0)
 
+
+    def test_tags_survive_reopen_for_both_words_and_phrases(self):
+        self.add_card()
+        tags = ['урок_3', 'phrasal-verbs', 'размеры и форма']
+        value = json.dumps(tags, ensure_ascii=False)
+        self.db.execute("UPDATE cards SET tags_json=? WHERE id='card-1'", (value,))
+        self.db.execute("INSERT INTO drill_phrases(id, source_language, text, tags_json, created_at, updated_at) VALUES ('phrase','en','A phrase.',?,?,?)", (value, STAMP, STAMP))
+        self.db.commit()
+        with sqlite3.connect(self.path) as reopened:
+            self.assertEqual(json.loads(reopened.execute("SELECT tags_json FROM cards WHERE id='card-1'").fetchone()[0]), tags)
+            self.assertEqual(json.loads(reopened.execute("SELECT tags_json FROM drill_phrases WHERE id='phrase'").fetchone()[0]), tags)
+
+    def test_tags_upgrade_keeps_old_words_phrases_and_answers_unchanged(self):
+        legacy = sqlite3.connect(':memory:')
+        try:
+            for path in sorted(SCHEMA.parent.glob('*.sql')):
+                if path.name.startswith('006_'):
+                    break
+                legacy.executescript(path.read_text())
+            legacy.execute("INSERT INTO cards(id, source_language, target_language, source_text, created_at, updated_at) VALUES ('old','zh','ru','hello','old-time','old-time')")
+            legacy.execute("INSERT INTO drill_phrases(id, source_language, text, created_at, updated_at) VALUES ('phrase','en','Old phrase.','old-time','old-time')")
+            legacy.executescript(SCHEMA.with_name('006_tags.sql').read_text())
+            self.assertEqual(legacy.execute("SELECT source_text, created_at, updated_at, revision, tags_json FROM cards WHERE id='old'").fetchone(), ('hello', 'old-time', 'old-time', 1, '[]'))
+            self.assertEqual(legacy.execute("SELECT text, revision, tags_json FROM drill_phrases WHERE id='phrase'").fetchone(), ('Old phrase.', 1, '[]'))
+            self.assertEqual(legacy.execute("SELECT count(*) FROM answers").fetchone()[0], 0)
+            with self.assertRaises(sqlite3.IntegrityError):
+                legacy.execute("UPDATE cards SET tags_json='{}'")
+        finally:
+            legacy.close()
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

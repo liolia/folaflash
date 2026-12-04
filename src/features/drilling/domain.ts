@@ -1,8 +1,9 @@
 import type { Phrase, PhraseDraft } from './models';
 import { wordKey } from '../../domain/import.ts';
+import { hasTags } from '../../domain/tags.ts';
 
 export function emptyPhrase(language: string): PhraseDraft {
-  return { language, text: '', topic: '', grammar: '', translation: '', reading: '', note: '' };
+  return { language, text: '', topic: '', grammar: '', translation: '', reading: '', note: '', tags: [] };
 }
 export function validPhrase(phrase: PhraseDraft): boolean {
   return Boolean(phrase.language && phrase.text.trim() && phrase.text.length <= 2000
@@ -18,9 +19,9 @@ export function phraseLabels(phrases: readonly Phrase[], field: 'topic' | 'gramm
   for (const phrase of phrases) if (phrase[field].trim()) labels.set(wordKey(phrase[field]), phrase[field].trim());
   return [...labels.values()].sort((a, b) => a.localeCompare(b, 'ru'));
 }
-export function filterPhrases(phrases: readonly Phrase[], topic: string, grammar: string): Phrase[] {
+export function filterPhrases(phrases: readonly Phrase[], topic: string, grammar: string, tags: readonly string[] = []): Phrase[] {
   return phrases.filter((phrase) => !phrase.deletedAt && (!topic || wordKey(phrase.topic) === wordKey(topic))
-    && (!grammar || wordKey(phrase.grammar) === wordKey(grammar)));
+    && (!grammar || wordKey(phrase.grammar) === wordKey(grammar)) && hasTags(phrase, tags));
 }
 export function selectDrillPhrases(phrases: readonly Phrase[], size: number, random: () => number = Math.random): Phrase[] {
   const unique = [...new Map(phrases.filter((phrase) => !phrase.deletedAt).map((phrase) => [phrase.id, phrase])).values()];

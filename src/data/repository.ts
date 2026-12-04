@@ -6,6 +6,9 @@ import { wordKey, MAX_IMPORT_ROWS } from '../domain/import';
 import type { PartOfSpeech } from '../domain/parts-of-speech';
 import { requireConnection } from '../platform/network';
 import { getDatabase } from './database';
+import { normalizeTags, readTags } from '../domain/tags';
+import type { TagOperation } from '../domain/tags';
+import { tagStatement } from './tag-statements';
 
 export interface LocalRepository {
   getLanguages(): Promise<StudyLanguage[]>;
@@ -18,6 +21,7 @@ export interface LocalRepository {
   setCardStatus(card: Card, status: CardStatus): Promise<void>;
   deleteCard(card: Card): Promise<void>;
   deleteCards(cards: Card[]): Promise<void>;
+  updateTags(cards: Card[], tags: string[], operation: TagOperation): Promise<void>;
   getPreferences(): Promise<Preferences>;
   setPreference<K extends keyof Preferences>(key: K, value: Preferences[K]): Promise<void>;
 }
@@ -80,9 +84,9 @@ export const repository: LocalRepository = {
 
   async getCards(language) {
     const db = await getDatabase();
-    const cards = await db.select<Array<Omit<Card, 'translations' | 'forms' | 'assets' | 'partsOfSpeech'>>>(`
+    const cards = await db.select<Array<Omit<Card, 'translations' | 'forms' | 'assets' | 'partsOfSpeech' | 'tags'> & { tagsJson: string }>>(`
       SELECT ${syncColumns}, source_language AS sourceLanguage, target_language AS targetLanguage,
-        source_text AS sourceText, transcription, note, example, status
+        source_text AS sourceText, transcription, note, example, status, tags_json AS tagsJson
       FROM cards WHERE source_language = $1 AND target_language = 'ru' AND deleted_at IS NULL
       ORDER BY created_at DESC, rowid DESC`, [language]);
     if (!cards.length) return [];
@@ -92,8 +96,9 @@ export const repository: LocalRepository = {
       db.select<CardAsset[]>(`SELECT ${syncColumns}, card_id AS cardId, kind, local_path AS localPath, remote_id AS remoteId, mime_type AS mimeType, NULL AS imageData FROM card_assets WHERE ${cardScope}`, [language]),
       db.select<Array<{ cardId: string; partOfSpeech: PartOfSpeech }>>(`SELECT card_id AS cardId, part_of_speech AS partOfSpeech FROM card_parts_of_speech WHERE ${cardScope} ORDER BY rowid`, [language]),
     ]);
-    return cards.map((card) => ({
+    return cards.map(({ tagsJson, ...card }) => ({
       ...card,
+      tags: readTags(tagsJson),
       translations: translations.filter((value) => value.cardId === card.id).map((value) => value.text),
       forms: forms.filter((value) => value.cardId === card.id).map(({ metadataJson, ...value }) => ({ ...value, metadata: JSON.parse(metadataJson) as Record<string, unknown> })),
       assets: assets.filter((value) => value.cardId === card.id),
@@ -115,15 +120,16 @@ export const repository: LocalRepository = {
     for (const draft of drafts) {
       const id = draft.id ?? crypto.randomUUID();
       const values = [draft.sourceLanguage, draft.sourceText.trim(), draft.transcription.trim() || null, draft.note.trim() || null, draft.example.trim() || null, draft.status, stamp];
+      const tagsJson = JSON.stringify(normalizeTags(draft.tags));
       if (draft.id) {
         statements.push(statement(`UPDATE cards SET source_language = $1, source_text = $2, transcription = $3,
-          note = $4, example = $5, status = $6, updated_at = $7, revision = revision + 1
-          WHERE id = $8 AND revision = $9 AND deleted_at IS NULL`, [...values, id, draft.revision], 1));
+          note = $4, example = $5, status = $6, updated_at = $7, revision = revision + 1, tags_json = $8
+          WHERE id = $9 AND revision = $10 AND deleted_at IS NULL`, [...values, tagsJson, id, draft.revision], 1));
         for (const table of ['translations', 'word_forms', 'card_parts_of_speech']) statements.push(statement(`UPDATE ${table} SET deleted_at = $1, updated_at = $1, revision = revision + 1 WHERE card_id = $2 AND deleted_at IS NULL`, [stamp, id]));
       } else {
-        statements.push(statement(`INSERT INTO cards (source_language, source_text, transcription, note, example, status, created_at, updated_at, id, target_language)
-          SELECT $1, $2, $3, $4, $5, $6, $7, $7, $8, 'ru'
-          WHERE EXISTS (SELECT 1 FROM study_languages WHERE code = $1 AND deleted_at IS NULL)`, [...values, id], 1));
+        statements.push(statement(`INSERT INTO cards (source_language, source_text, transcription, note, example, status, created_at, updated_at, id, target_language, tags_json)
+          SELECT $1, $2, $3, $4, $5, $6, $7, $7, $8, 'ru', $9
+          WHERE EXISTS (SELECT 1 FROM study_languages WHERE code = $1 AND deleted_at IS NULL)`, [...values, id, tagsJson], 1));
       }
       [...new Set(draft.translations.map((value) => value.trim()).filter(Boolean))].forEach((text, order) => {
         statements.push(statement('INSERT INTO translations (id, card_id, text, sort_order, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)', [crypto.randomUUID(), id, text, order, stamp], 1));
@@ -152,6 +158,11 @@ export const repository: LocalRepository = {
   async setCardStatus(card, status) {
     await requireConnection();
     await transaction([statement('UPDATE cards SET status = $1, updated_at = $2, revision = revision + 1 WHERE id = $3 AND revision = $4 AND deleted_at IS NULL', [status, new Date().toISOString(), card.id, card.revision], 1)]);
+  },
+
+  async updateTags(cards, tags, operation) {
+    await requireConnection();
+    await transaction([tagStatement('cards', cards, tags, operation)]);
   },
 
   async deleteCard(card) {

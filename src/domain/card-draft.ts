@@ -10,12 +10,13 @@ export function cardToDraft(card: Card): CardDraft {
     alternatives: card.forms.filter((form) => form.role === 'alternative').map((form) => form.text),
     note: card.note ?? '', example: card.example ?? '', status: card.status,
     partsOfSpeech: [...card.partsOfSpeech],
+    tags: [...(card.tags ?? [])],
     imageData: card.assets.find((asset) => asset.kind === 'image')?.imageData ?? null,
   };
 }
 
 export function emptyDraft(sourceLanguage: string): CardDraft {
-  return { sourceLanguage, sourceText: '', translations: [''], transcription: '', reading: '', alternatives: [], note: '', example: '', status: 'learning', partsOfSpeech: [], imageData: null };
+  return { sourceLanguage, sourceText: '', translations: [''], transcription: '', reading: '', alternatives: [], note: '', example: '', status: 'learning', partsOfSpeech: [], tags: [], imageData: null };
 }
 
 export function validateDraft(draft: CardDraft): boolean {

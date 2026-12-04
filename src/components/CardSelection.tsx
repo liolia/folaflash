@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { libraryText as l } from '../i18n/library';
+import { tagText } from '../i18n/tags';
 
-export function CardSelection({ count, hidden, found, allFound, someFound, chinese, online, busy, onToggleFound, onClear, onDone, onDelete, onPrint, onWorksheets }: {
+export function CardSelection({ count, hidden, found, allFound, someFound, chinese, online, busy, onToggleFound, onClear, onDone, onDelete, onPrint, onWorksheets, onTags }: {
   count: number; hidden: number; found: number; allFound: boolean; someFound: boolean; chinese: boolean; online: boolean; busy: boolean;
-  onToggleFound: (checked: boolean) => void; onClear: () => void; onDone: () => void; onDelete: () => void; onPrint: () => void; onWorksheets: () => void;
+  onToggleFound: (checked: boolean) => void; onClear: () => void; onDone: () => void; onDelete: () => void; onPrint: () => void; onWorksheets: () => void; onTags: () => void;
 }) {
   const all = useRef<HTMLInputElement>(null);
   useEffect(() => { if (all.current) all.current.indeterminate = someFound && !allFound; }, [allFound, someFound]);
@@ -14,6 +15,7 @@ export function CardSelection({ count, hidden, found, allFound, someFound, chine
     <div className="selection-actions">
       <label className="selection-all"><input ref={all} type="checkbox" checked={allFound} disabled={busy || !found} onChange={(event) => onToggleFound(event.target.checked)} />{l.selectFound.replace('{count}', String(found))}</label>
       <button className="text-button" disabled={busy || !count} onClick={onClear}>{l.clearSelection}</button>
+      <button className="secondary" disabled={busy || !count || !online} onClick={onTags}>{tagText.edit}</button>
       <button className="danger" disabled={busy || !count || !online} onClick={onDelete}>{l.deleteSelected.replace('{count}', String(count))}</button>
       <button className="secondary" disabled={busy || !count} onClick={onPrint}>{l.printCards}</button>
       {chinese && <button className="secondary" disabled={busy || !count} onClick={onWorksheets}>{l.printWorksheets}</button>}

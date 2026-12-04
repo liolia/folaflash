@@ -7,6 +7,7 @@ import { repository } from '../data/repository';
 import { requireConnection } from '../platform/network';
 import { libraryText as l } from '../i18n/library';
 import { ConfirmDialog, errorMessage, Modal, Notice } from './ui';
+import { TagField } from './Tags';
 
 export function BulkImport({ language: initialLanguage, languages, cards, onSaved, onClose, online }: {
   language: StudyLanguage; languages: StudyLanguage[]; cards: Card[]; onSaved: (count: number) => void; onClose: () => void; online: boolean;
@@ -16,6 +17,7 @@ export function BulkImport({ language: initialLanguage, languages, cards, onSave
   const [confirmLanguage, setConfirmLanguage] = useState(false);
   const [selectionOverrides, setSelectionOverrides] = useState<Record<number, boolean>>({});
   const [text, setText] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export function BulkImport({ language: initialLanguage, languages, cards, onSave
 
   function requestClose() {
     if (busy) return;
-    if (text.trim()) setDiscard(true); else onClose();
+    if (text.trim() || tags.some((tag) => tag.trim())) setDiscard(true); else onClose();
   }
 
   async function parse() {
@@ -75,7 +77,7 @@ export function BulkImport({ language: initialLanguage, languages, cards, onSave
     if (!selected.length || invalid || (languageMismatch && !confirmLanguage)) return;
     setBusy(true); setError('');
     try {
-      await repository.saveCards(selected.map((row) => ({ ...emptyDraft(language.code), sourceText: row.sourceText, reading: row.reading, translations: [row.translation] })), true);
+      await repository.saveCards(selected.map((row) => ({ ...emptyDraft(language.code), sourceText: row.sourceText, reading: row.reading, translations: [row.translation], tags })), true);
       onSaved(selected.length);
     } catch (error) { setError(errorMessage(error)); }
     finally { setBusy(false); }
@@ -85,6 +87,7 @@ export function BulkImport({ language: initialLanguage, languages, cards, onSave
     <Modal title={`${l.addList} · ${language.name}`} onClose={requestClose} wide={rows !== null} busy={busy}>
       <div className="modal-body form-fields">
         <label>{l.importLanguage}<select value={language.code} onChange={(event) => { void changeLanguage(event.target.value); }} disabled={busy}>{languages.map((value) => <option key={value.code} value={value.code}>{value.name}</option>)}</select></label>
+        <TagField value={tags} onChange={setTags} disabled={busy} />
         {!rows ? <>
           <p>{l.importHelp}{chinese && <> {l.importChineseHelp}</>}</p>
           <label>{l.importLabel}<textarea className="import-text" autoFocus rows={10} maxLength={1_000_000} dir="auto" spellCheck={false} value={text} placeholder={chinese ? l.importChinesePlaceholder : l.importPlaceholder} onChange={(event) => setText(event.target.value)} disabled={busy} /></label>

@@ -20,6 +20,7 @@ export interface SyncMetadata {
 }
 
 export interface Card extends SyncMetadata {
+  tags?: string[]; // Absent in older saved practice snapshots; equivalent to no tags.
   sourceLanguage: LanguageCode;
   targetLanguage: LanguageCode;
   sourceText: string;
@@ -55,6 +56,7 @@ export interface CardAsset extends SyncMetadata {
 }
 
 export interface CardDraft {
+  tags?: string[];
   id?: string;
   revision?: number;
   sourceLanguage: LanguageCode;

@@ -955,6 +955,21 @@ nav {
 .worksheet-individual label { display: flex; gap: 15px; align-items: center; justify-content: space-between; }
 .worksheet-individual label span { min-width: 0; overflow-wrap: anywhere; font-size: 18px; }
 .worksheet-individual select { width: 80px; flex: none; }
+.tag-field { display: flex; flex-direction: column; gap: 7px; }
+.tag-field small { color: #647568; font-size: 11px; line-height: 1.6; font-weight: 400; }
+.record-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.record-tags>span { padding: 3px 8px; border-radius: 6px; color: #3a604a; background: #e7f0e2; font-size: 11px; line-height: 1.5; font-weight: 400; overflow-wrap: anywhere; max-width: 100%; }
+.tag-filter { margin: 14px 0 22px; padding: 12px 15px; border: 1px solid #d5dfce; border-radius: 10px; background: #f9fbf5; }
+.tag-filter summary { cursor: pointer; color: #355a45; font-size: 13px; overflow-wrap: anywhere; }
+.tag-filter>div { padding-top: 14px; }
+.tag-filter input[type="search"] { box-sizing: border-box; width: min(100%, 340px); padding: 8px 10px; border: 1px solid #c3d2b5; border-radius: 7px; background: #fff; color: #283d35; font: inherit; font-size: 12px; }
+.tag-filter fieldset { border: 0; padding: 0; margin: 12px 0; min-width: 0; }
+.tag-filter-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 15px; max-height: 220px; overflow: auto; padding: 3px; }
+.tag-filter-options label { display: flex; align-items: flex-start; gap: 7px; font-size: 12px; line-height: 1.5; min-width: 0; cursor: pointer; }
+.tag-filter-options label span { min-width: 0; overflow-wrap: anywhere; }
+.tag-filter-options input { flex: none; margin-top: 3px; accent-color: #355e48; }
+.tag-filter-options small { color: #65796a; margin-left: auto; padding-left: 5px; }
+.tag-filter p { font-size: 12px; }
 @media(max-width:600px) { .word-row.selectable-card { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; } .selectable-card .card-select-control { min-width: 30px; } .selectable-card .card-actions { grid-column: 2; } .selection-toolbar { padding: 12px; } }
 .recent-label { display: block; color: #46673a; font-size: 10px; font-weight: 550; margin-bottom: 7px; }
 .card-main { display: block; text-align: left; background: transparent; padding: 0; color: #283d35; min-width: 0; flex: 1; border-radius: 4px; }

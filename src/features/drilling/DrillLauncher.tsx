@@ -6,6 +6,7 @@ import { drillRepository, phraseRepository } from './repository';
 import { PhraseFilters } from './PhraseFilters';
 import { Modal, Notice } from '../../components/ui';
 import { d } from './text';
+import { TagFilter } from '../../components/Tags';
 
 export function DrillLauncher({ language, session, online, wordActive, onStarted, onAdd, onWords, onBusyChange }: {
   language: StudyLanguage; session: DrillSession | null; online: boolean; wordActive: boolean; onStarted: (session: DrillSession) => void;
@@ -13,6 +14,8 @@ export function DrillLauncher({ language, session, online, wordActive, onStarted
 }) {
   const [phrases, setPhrases] = useState<Phrase[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState('');
   const [topic, setTopic] = useState(''), [grammar, setGrammar] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  useEffect(() => { setTags([]); }, [language.code]);
   const [size, setSize] = useState(5), [display, setDisplay] = useState<DrillDisplay>('single');
   const [busy, setBusy] = useState(false), [empty, setEmpty] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -24,7 +27,7 @@ export function DrillLauncher({ language, session, online, wordActive, onStarted
       .catch(() => { if (!cancelled) { setError(d.loadError); setLoading(false); } });
     return () => { cancelled = true; };
   }, [language.code, loadAttempt]);
-  const eligible = filterPhrases(phrases, topic, grammar);
+  const eligible = filterPhrases(phrases, topic, grammar, tags);
   async function start() {
     setBusy(true); onBusyChange(true); setError('');
     try {
@@ -32,7 +35,7 @@ export function DrillLauncher({ language, session, online, wordActive, onStarted
       if (!phrases.length) { setEmpty(true); return; }
       if (!eligible.length) return;
       const latest = await phraseRepository.list(language.code);
-      const selected = selectDrillPhrases(filterPhrases(latest, topic, grammar), size);
+      const selected = selectDrillPhrases(filterPhrases(latest, topic, grammar, tags), size);
       if (!selected.length) { setPhrases(latest); return; }
       const created = await drillRepository.start(language.code, selected.map((phrase) => phrase.id), display);
       onStarted(created); await drillRepository.open();
@@ -45,6 +48,7 @@ export function DrillLauncher({ language, session, online, wordActive, onStarted
       {active ? <><h2>{d.active}</h2><p>{session.languageName} · {d.activeHelp}</p><button className="primary" onClick={() => { void start(); }} disabled={busy}>{d.resume}</button></>
         : wordActive ? <><p>{d.wordActive}</p><button className="secondary" onClick={onWords}>{d.goWords}</button></> : <>
           <PhraseFilters phrases={phrases} topic={topic} grammar={grammar} onTopic={setTopic} onGrammar={setGrammar} disabled={busy} />
+          <TagFilter items={phrases} selected={tags} onChange={setTags} disabled={busy} />
           <div className="phrase-filters"><label>{d.size}<select value={size} onChange={(event) => setSize(Number(event.target.value))} disabled={busy}><option value={5}>5</option><option value={10}>10</option></select></label>
             <label>{d.display}<select value={display} onChange={(event) => setDisplay(event.target.value as DrillDisplay)} disabled={busy}><option value="single">{d.single}</option><option value="all">{d.all}</option></select></label></div>
           <p>{d.sessionHelp}</p><button className="primary" disabled={busy || loading || Boolean(phrases.length && !eligible.length)} onClick={() => { void start(); }}>{busy ? d.starting : d.start}</button>
