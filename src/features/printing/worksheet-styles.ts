@@ -10,5 +10,6 @@ export const WORKSHEET_STYLES = `
 .ws-row { position: relative; display: flex; flex: none; }
 .ws-character { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; flex: none; font-weight: 400; line-height: 1; color: #111; }
 .ws-gray { color: #aaa; }
+.ws-sheet[data-font="kaiti"] .ws-character, .ws-sheet[data-font="kaiti"] .ws-word>span[lang="zh"] { font-family: "MezhduDelomKaiTi", serif; font-synthesis: none; }
 .ws-row .ws-guides { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 `;

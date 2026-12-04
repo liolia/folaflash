@@ -5,6 +5,7 @@ mod storage;
 mod practice;
 mod languages;
 mod drilling;
+mod worksheet_font;
 
 #[tauri::command]
 async fn print_flashcards(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -77,6 +78,7 @@ pub fn run() {
     }];
 
     tauri::Builder::default()
+        .register_uri_scheme_protocol("worksheet-font", |context, request| worksheet_font::response(request, context.webview_label() == "main"))
         .manage(practice::Coordinator::default())
         .plugin(
             tauri_plugin_sql::Builder::default()

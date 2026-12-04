@@ -13,12 +13,13 @@ proofs = Path('tmp/pdfs')
 cases = [(f'worksheets-{size}-{mode}', size, mode, 7) for size in (15, 20, 25) for mode in ('blank', 'guided', 'trace')]
 cases.append(('worksheets-boundary', 25, 'guided', 3))
 cases.append(('worksheets-no-captions', 15, 'blank', 2))
+cases.append(('worksheets-system-font', 20, 'blank', 3))
 for name, size, mode, count in cases:
     subprocess.run([renderer, str(proofs / (name + '.html')), str(proofs / (name + '.pdf'))], timeout=55, check=True)
     report = json.loads((proofs / (name + '.json')).read_text())
     assert not report['overflow'], name
     assert len(report['pages']) == len(report['geometry']), name
-    expected_pages = 2 if size in (20, 25) or name == 'worksheets-no-captions' else 1
+    expected_pages = 1 if name == 'worksheets-system-font' else 2 if size in (20, 25) or name == 'worksheets-no-captions' else 1
     assert len(report['pages']) == expected_pages, name
     found = []
     rows = 0
@@ -34,12 +35,15 @@ for name, size, mode, count in cases:
             assert abs(row['h'] - size) < .02 and row['y'] + row['h'] <= 290.02, (name, row)
             for cell in row['cells']:
                 assert abs(cell['w'] - size) < .02 and abs(cell['h'] - size) < .02, (name, cell)
+                assert cell['inkWidth'] <= size * .98 + .02 and cell['inkHeight'] <= size * .98 + .02, (name, cell)
+                expected_pt = size * (.7 if name == 'worksheets-system-font' else .95) * 72 / 25.4
+                assert abs(cell['fontPt'] - expected_pt) < .02, (name, cell)
                 if mode == 'trace':
                     assert cell['ink'] in ('gray', 'empty'), (name, cell)
                 if mode == 'blank':
                     assert cell['ink'] in ('black', 'empty'), (name, cell)
     assert found == [f'writing-{index}' for index in range(count)], (name, found)
-    expected_rows = 13 if name == 'worksheets-boundary' else 36 if name == 'worksheets-no-captions' else 8
+    expected_rows = 3 if name == 'worksheets-system-font' else 13 if name == 'worksheets-boundary' else 36 if name == 'worksheets-no-captions' else 8
     assert rows == expected_rows, (name, rows)
     print(f'{name}: A4, page count, square cells, complete word blocks and ink modes passed', flush=True)
 failure = subprocess.run([renderer, str(proofs / 'worksheets-caption-overflow.html'), str(proofs / 'worksheets-caption-overflow.pdf')], timeout=55, capture_output=True, text=True)

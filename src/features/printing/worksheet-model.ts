@@ -2,8 +2,10 @@ import type { PrintableCard } from './model';
 
 export type CellSize = 15 | 20 | 25;
 export type WorksheetMode = 'blank' | 'guided' | 'trace';
+export type WorksheetFont = 'kaiti' | 'system';
 export interface WorksheetOptions {
   cellSize: CellSize;
+  font: WorksheetFont;
   mode: WorksheetMode;
   rows: number;
   rowsByCard: Record<string, number>;
@@ -28,7 +30,7 @@ export interface WorksheetCell { text: string; ink: 'black' | 'gray' | 'empty' }
 export const WORKSHEET_WIDTH = 200;
 export const WORKSHEET_HEIGHT = 285;
 export const WORD_GAP = 4;
-export const defaultWorksheetOptions = (): WorksheetOptions => ({ cellSize: 20, mode: 'blank', rows: 1, rowsByCard: {}, showReading: true, showTranslation: true });
+export const defaultWorksheetOptions = (): WorksheetOptions => ({ cellSize: 20, font: 'kaiti', mode: 'blank', rows: 1, rowsByCard: {}, showReading: true, showTranslation: true });
 export function worksheetHeaderHeight(options: Pick<WorksheetOptions, 'showTranslation'>): number { return options.showTranslation ? 16 : 9; }
 export function maxWorksheetRows(options: Pick<WorksheetOptions, 'cellSize' | 'showTranslation'>): number {
   return Math.floor((WORKSHEET_HEIGHT - worksheetHeaderHeight(options)) / options.cellSize);

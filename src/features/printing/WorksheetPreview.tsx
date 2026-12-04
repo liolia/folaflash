@@ -4,7 +4,8 @@ import type { Card } from '../../domain/models';
 import { Modal, Notice } from '../../components/ui';
 import { makePrintCards } from './model';
 import { defaultWorksheetOptions, makeWorksheetDocument, maxWorksheetRows, normalizeWorksheetOptions } from './worksheet-model';
-import type { CellSize, WorksheetMode, WorksheetOptions } from './worksheet-model';
+import type { CellSize, WorksheetFont, WorksheetMode, WorksheetOptions } from './worksheet-model';
+import { ensureWorksheetFont } from './worksheet-font';
 import { WorksheetSheet, WorksheetSheets } from './WorksheetSheets';
 import { fitWorksheetText } from './fit-worksheet';
 import { PRINT_STYLES } from './styles';
@@ -18,6 +19,7 @@ export function WorksheetPreview({ cards, hiddenCount, onClose }: { cards: Card[
   const [stage, setStage] = useState<'settings' | 'preview'>('settings'), [page, setPage] = useState(0);
   const [prepared, setPrepared] = useState(false), [printing, setPrinting] = useState(false), [error, setError] = useState('');
   const [overflow, setOverflow] = useState<string[]>([]), [scale, setScale] = useState(.4);
+  const [fontReady, setFontReady] = useState(false), [fontError, setFontError] = useState(false), [fontAttempt, setFontAttempt] = useState(0);
   const output = useRef<HTMLDivElement>(null), paper = useRef<HTMLDivElement>(null);
   const printable = useMemo(() => makePrintCards(cards), [cards]);
   const document = useMemo(() => makeWorksheetDocument(printable, options), [printable, options]);
@@ -27,7 +29,14 @@ export function WorksheetPreview({ cards, hiddenCount, onClose }: { cards: Card[
   function change(patch: Partial<WorksheetOptions>) { setOptions((previous) => normalizeWorksheetOptions({ ...previous, ...patch })); }
 
   useEffect(() => {
-    if (stage !== 'preview') return;
+    let cancelled = false;
+    setFontReady(false); setFontError(false);
+    void ensureWorksheetFont(options.font).then(() => { if (!cancelled) setFontReady(true); }).catch(() => { if (!cancelled) setFontError(true); });
+    return () => { cancelled = true; };
+  }, [options.font, fontAttempt]);
+
+  useEffect(() => {
+    if (stage !== 'preview' || !fontReady) return;
     let cancelled = false;
     setPrepared(false); setError('');
     void (async () => {
@@ -39,7 +48,7 @@ export function WorksheetPreview({ cards, hiddenCount, onClose }: { cards: Card[
       } catch { if (!cancelled) setError(p.layoutError); }
     })();
     return () => { cancelled = true; };
-  }, [stage, document, page]);
+  }, [stage, document, page, fontReady]);
 
   useEffect(() => {
     if (stage !== 'preview' || !paper.current) return;
@@ -54,10 +63,11 @@ export function WorksheetPreview({ cards, hiddenCount, onClose }: { cards: Card[
   }, [stage]);
 
   async function print() {
-    if (!prepared || printing || overflow.length || document.issues.length || !output.current) return;
+    if (!fontReady || !prepared || printing || overflow.length || document.issues.length || !output.current) return;
     setPrinting(true); setError('');
     try {
       await window.document.fonts?.ready;
+      await ensureWorksheetFont(options.font);
       const failed = fitWorksheetText(output.current);
       if (failed.length) { setOverflow(failed); return; }
       await printFlashcards();
@@ -73,6 +83,9 @@ export function WorksheetPreview({ cards, hiddenCount, onClose }: { cards: Card[
           <p role="status">{t.selected.replace('{count}', String(printable.length)).replace('{pages}', String(document.pages.length))}</p>
           {hiddenCount > 0 && <p>{p.hidden.replace('{count}', String(hiddenCount))}</p>}
           <div className="worksheet-options">
+            <label>{t.font}<select value={options.font} onChange={(event) => change({ font: event.target.value as WorksheetFont })}>
+              <option value="kaiti">{t.kaiti}</option><option value="system">{t.systemFont}</option>
+            </select></label>
             <label>{t.cellSize}<select value={options.cellSize} onChange={(event) => change({ cellSize: Number(event.target.value) as CellSize })}>
               <option value="15">{t.small}</option><option value="20">{t.medium}</option><option value="25">{t.large}</option>
             </select></label>
@@ -83,6 +96,8 @@ export function WorksheetPreview({ cards, hiddenCount, onClose }: { cards: Card[
               {rowChoices.map((rows) => <option value={rows} key={rows}>{rows}</option>)}
             </select></label>
           </div>
+          {!fontReady && !fontError && <p role="status">{t.fontLoading}</p>}
+          {fontError && <Notice>{t.fontUnavailable} <button className="text-button" onClick={() => setFontAttempt((value) => value + 1)}>{t.retryFont}</button></Notice>}
           <p className="helper-text">{t.repetitionHelp}</p><p className="helper-text">{t.rowsHelp}</p>
           <div className="worksheet-caption-options"><label className="checkbox-label"><input type="checkbox" checked={options.showReading} onChange={(event) => change({ showReading: event.target.checked })} />{t.reading}</label>
             <label className="checkbox-label"><input type="checkbox" checked={options.showTranslation} onChange={(event) => change({ showTranslation: event.target.checked })} />{t.translation}</label></div>
@@ -103,8 +118,8 @@ export function WorksheetPreview({ cards, hiddenCount, onClose }: { cards: Card[
         {error && <Notice>{error}</Notice>}
       </div>
       <footer className="modal-actions"><button className="secondary" disabled={printing} onClick={onClose}>{p.backSelection}</button>
-        {stage === 'settings' ? <button className="primary" disabled={!document.pages.length || Boolean(document.issues.length)} onClick={() => { setPage(0); setStage('preview'); }}>{p.preview}</button>
-          : <><button className="secondary" disabled={printing} onClick={() => setStage('settings')}>{p.settings}</button><button className="primary" disabled={printing || !prepared || Boolean(overflow.length)} onClick={() => { void print(); }}>{p.print}</button></>}
+        {stage === 'settings' ? <button className="primary" disabled={!fontReady || !document.pages.length || Boolean(document.issues.length)} onClick={() => { setPage(0); setStage('preview'); }}>{p.preview}</button>
+          : <><button className="secondary" disabled={printing} onClick={() => setStage('settings')}>{p.settings}</button><button className="primary" disabled={printing || !fontReady || !prepared || Boolean(overflow.length)} onClick={() => { void print(); }}>{p.print}</button></>}
       </footer>
     </Modal>
     {stage === 'preview' && createPortal(<><style>{PRINT_STYLES + WORKSHEET_STYLES}</style><div className="flashcard-print-output" ref={output} aria-hidden="true"><WorksheetSheets document={document} /></div></>, window.document.body)}

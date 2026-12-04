@@ -7,6 +7,17 @@ import Darwin
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8)); exit(1)
 }
+// Reproduce the app's single fixed font URL without installing or bundling fonts.
+final class WorksheetFontHandler: NSObject, WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        let file = URL(fileURLWithPath: "/Applications/Microsoft Word.app/Contents/Resources/DFonts/Kaiti.ttf")
+        let bytes = url.path == "/kaiti.ttf" ? (try? Data(contentsOf: file)) : nil
+        let response = HTTPURLResponse(url: url, statusCode: bytes == nil ? 404 : 200, httpVersion: nil, headerFields: ["Content-Type": "font/ttf", "Access-Control-Allow-Origin": "*"])!
+        task.didReceive(response); task.didReceive(bytes ?? Data()); task.didFinish()
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
 final class ProofRenderer: NSObject, WKNavigationDelegate {
     let output: URL
     var window: NSWindow?
@@ -48,10 +59,17 @@ final class ProofRenderer: NSObject, WKNavigationDelegate {
           });
           const writingRows = [...page.querySelectorAll('.ws-row')].map(row => {
             const r = row.getBoundingClientRect();
+            const canvas = document.createElement('canvas'), context = canvas.getContext('2d');
             return { x: (r.left - box.left) / mm, y: (r.top - box.top) / mm, w: r.width / mm, h: r.height / mm,
               cells: [...row.querySelectorAll('.ws-character')].map(cell => {
                 const c = cell.getBoundingClientRect();
-                return { text: cell.textContent, ink: cell.dataset.ink, w: c.width / mm, h: c.height / mm };
+                const style = getComputedStyle(cell);
+                context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+                const ink = context.measureText(cell.textContent);
+                return { text: cell.textContent, ink: cell.dataset.ink, w: c.width / mm, h: c.height / mm,
+                  fontPt: parseFloat(style.fontSize) * 72 / 96, fontFamily: style.fontFamily,
+                  inkWidth: (ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight) / mm,
+                  inkHeight: (ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent) / mm };
               }) };
           });
           return { kind: worksheet ? 'worksheet' : 'cards', side: page.dataset.side ?? '', sheet: page.dataset.sheet, width: box.width / mm, height: box.height / mm, gridWidth: grid.width / mm, gridHeight: grid.height / mm, cells, blocks, writingRows };
@@ -115,7 +133,9 @@ let application = NSApplication.shared
 application.setActivationPolicy(.prohibited)
 let output = URL(fileURLWithPath: CommandLine.arguments[2])
 let renderer = ProofRenderer(output: output)
-let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 210 * 96 / 25.4, height: 800))
+let configuration = WKWebViewConfiguration()
+configuration.setURLSchemeHandler(WorksheetFontHandler(), forURLScheme: "worksheet-font")
+let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 210 * 96 / 25.4, height: 800), configuration: configuration)
 let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
 window.contentView = view; renderer.window = window
 view.navigationDelegate = renderer
